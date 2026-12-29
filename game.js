@@ -128,7 +128,7 @@
     saveBest();audio.reset();
     game=new Game();
     document.body.dataset.screen='game';
-    art.resize(game);game.start(lastRun);SerpentBattleFX.reset(game);
+    art.resize(game);game.start(lastRun);SerpentBattleFX.reset(game);SerpentLight.reset(game);
     $('#stage-label').textContent='余烬圣所 · '+game.tempo.name;
     $('.run-status p').textContent=game.tempo.spawn?'留意地面的孢子裂痕':'在菌潮中生存十分钟';
     closeModal('battle');returnView=null;
@@ -393,7 +393,7 @@
     document.body.classList.toggle('still',prefs.reduced);
     document.body.classList.toggle('vector',!prefs.painted);
     const portrait=$('.portrait img');
-    const url=prefs.painted?'assets/paint/warden.webp':'assets/art/warden.svg';
+    const url=prefs.painted?'assets/paint/imperial.webp':'assets/art/warden.svg';
     if(portrait.getAttribute('src')!==url)portrait.src=url;
   }
   function preferences(){
@@ -408,11 +408,18 @@
         <div class="style-choice"><span>画面风格</span><div role="group" aria-label="画面风格">
           <button data-paint="true" aria-pressed="${prefs.painted}">精绘</button>
           <button data-paint="false" aria-pressed="${!prefs.painted}">矢量</button></div></div>
+        <div class="style-choice quality-choice"><span>光影质量</span><div role="group" aria-label="光影质量">
+          ${[['lite','流畅'],['balanced','均衡'],['ultra','极致']].map(([q,label])=>`<button data-quality="${q}" aria-pressed="${q===prefs.quality}">${label}</button>`).join('')}</div></div>
         ${[['shake','屏幕震动'],['numbers','伤害数字'],['reduced','减少动态效果']].map(([k,name])=>`
          <label class="setting-line check">${name}<input id="${k}" type="checkbox" ${prefs[k]?'checked':''}></label>`).join('')}
        </div>
        <p class="song-credit">原创配乐《余烬圣所 · 血誓与黎明》</p>
        <div class="modal-actions"><button class="primary" data-first id="confirm">完成</button></div>`);
+    for(const button of all('[data-quality]'))button.onclick=()=>{
+      audio.set('quality',button.dataset.quality);
+      for(const b of all('[data-quality]'))b.setAttribute('aria-pressed',String(b===button));
+      art.resize(game);art.draw(game,true);audio.play('select');
+    };
     const styles=all('[data-paint]');
     if(!loaded)for(const button of styles)button.disabled=true;
     for (const button of styles)button.onclick=async()=>{

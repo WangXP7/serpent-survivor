@@ -21,7 +21,7 @@ const relics=JSON.parse(source.match(/const relicNames=(\[.+?\]);/)[1]);
 assert.deepEqual(relics,upgrades.map(u=>u.id),'Painted upgrade sheet indices are out of sync');
 const fx=read('assets/art/effects.svg');
 assert.deepEqual([...fx.matchAll(/<!-- (\w+) -->/g)].map(m=>m[1]),JSON.parse(read('renderer.js').match(/const FX=(\[.+?\]);/)[1]));
-const paintings = ['eclipse','temple','warden','brazier','runes','sentinel','brood','arts','fallen','sunrise','relics'];
+const paintings = ['eclipse','temple-hd','hero-hd','brood-hd','relic-hd','imperial','temple','warden','brazier','runes','sentinel','brood','arts','fallen','sunrise','relics'];
 for(const name of paintings){
   const bytes=fs.readFileSync(path.resolve(__dirname,'../assets/paint/'+name+'.webp'));
   assert.equal(bytes.toString('ascii',8,12),'WEBP',name);

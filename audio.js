@@ -14,12 +14,13 @@
  let context, bank, bus, compressor, trackGain, loading = false, wanted = false;
  let mode = 'menu', resumeAt = 0, fadeId = 0, failure = false, mutedTab = false;
  const listeners = new Map();
- const defaults = {music:74, effects:68, shake:true, painted:true,
+ const defaults = {music:74, effects:68, shake:true, painted:true,quality:innerWidth>=1150?'ultra':'balanced',
     reduced:!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, numbers:true};
  const preferences = {...defaults};
  try {
    const saved = JSON.parse(localStorage.getItem('serpent-audio-v2'));
    for (const [k,v] of Object.entries(defaults)) {
+     if(k==='quality'){if(['ultra','balanced','lite'].includes(saved?.quality))preferences.quality=saved.quality;continue;}
      if (typeof saved?.[k] === typeof v) preferences[k] = typeof v === 'boolean' ? saved[k] : Math.min(100,Math.max(0,saved[k]));
    }
  } catch {}
@@ -150,7 +151,8 @@
  function set(k,value,time=0) {
    if(!(k in defaults))return;
    const prior=preferences[k];
-   preferences[k]=typeof defaults[k]==='number'?Math.max(0,Math.min(100,Number(value)||0)):!!value;
+   if(k==='quality'){if(!['ultra','balanced','lite'].includes(value))return;preferences.quality=value;}
+   else preferences[k]=typeof defaults[k]==='number'?Math.max(0,Math.min(100,Number(value)||0)):!!value;
    try{localStorage.setItem('serpent-audio-v2',JSON.stringify(preferences));}catch{}
    if(k==='effects'&&bus)bus.gain.setTargetAtTime(preferences.effects/100,context.currentTime,.02);
    if(k==='music'){

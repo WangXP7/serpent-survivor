@@ -49,6 +49,15 @@
       <div class="rune-tip"><b id="loadout-name"></b><span id="slot-hint"></span></div>
       <button id="accept-runes" class="primary">${accept}</button>
     </div>`);
+  function revealButton(){
+    requestAnimationFrame(()=>{
+      const apply=$('#equip'),foot=$('.forge-foot');
+      if(!apply||!foot)return;
+      const area=$('#rune-detail').closest('.forge-core'),top=area.getBoundingClientRect().top;
+      const hidden=apply.getBoundingClientRect().bottom+11-Math.min(foot.getBoundingClientRect().top,area.getBoundingClientRect().bottom);
+      if(hidden>0&&apply.getBoundingClientRect().top-top>hidden)area.scrollTop+=hidden;
+    });
+  }
   function paint(){
     const item=names[pick],owned=draft.indexOf(pick),toReplace=names[draft[slot]];
     const active=choices.findIndex(p=>match(draft,p.ids));
@@ -92,12 +101,12 @@
     const p=choices[+b.dataset.preset];draft=p.ids.slice();slot=0;pick=draft[0]||pick;paint();audio.play('choose');
   };
   all('[data-slot]').forEach((b,i)=>b.onclick=()=>{
-   slot=i;pick=draft[i]||pick;audio.play('click');paint();
+   slot=i;pick=draft[i]||pick;audio.play('click');paint();revealButton();
   });
   for(const b of all('[data-rune]'))b.onclick=()=>{
    pick=b.dataset.rune;
    if(draft.includes(pick))slot=draft.indexOf(pick);
-   paint();audio.play('click');
+   paint();revealButton();audio.play('click');
   };
   $('#dismiss').onclick=onCancel;
   $('#accept-runes').onclick=()=>{audio.play('choose');onAccept([...draft]);};

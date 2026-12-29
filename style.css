@@ -280,7 +280,7 @@ aside{position:absolute;right:0;inset-block:0;width:var(--rail);display:flex;fle
 .bestiary{grid-template-columns:repeat(3,1fr);margin-bottom:16px}
 .bestiary .help-entry{padding:14px 14px 18px}
 .bestiary h4{justify-content:center;flex-direction:column}
-.bestiary .beast{width:106px;height:106px;background:url("assets/paint/brood.webp") no-repeat 0 0/800% 300%}
+.bestiary .beast{width:106px;height:106px;background:url("assets/paint/brood-hd.webp") no-repeat 0 0/1200% 300%}
 .bestiary .help-entry:nth-child(2) .beast{background-position-y:50%}
 .bestiary .help-entry:last-child .beast{background-position-y:100%}
 .help-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 35px 18px;border-top:1px solid var(--gold-line);color:#b3cabe;font-size:14px}
@@ -296,7 +296,7 @@ body:not(.vector) .glyph:not(.relic)[data-icon="curse"]{background-position:0 10
 body:not(.vector) .glyph:not(.relic)[data-icon="legion"]{background-position:100% 100%}
 body:not(.vector) .glyph.relic{background-image:url("assets/paint/relics.webp");background-size:300% 600%;background-position:var(--rx) var(--ry)}
 .vector .portrait img{width:155%;transform:translate(-3%,3%)}
-.vector .bestiary .beast{background-image:url("assets/art/brood.svg")}
+.vector .bestiary .beast{background-image:url("assets/art/brood.svg");background-size:800% 300%}
 .style-choice{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .style-choice>div{display:flex;background:#06131ccc;border:1px solid #9e8253}
 .style-choice button{font-size:15px;min-width:79px;min-height:36px;letter-spacing:.1em;color:#b8cfc6}
@@ -664,3 +664,21 @@ body.still *,body.still *:before,body.still *:after{scroll-behavior:auto!importa
  .opening{padding-bottom:16px}
 }
 @media(min-width:2280px) and (min-height:1220px){.pace-block{zoom:var(--ui)}}
+.quality-choice button{min-width:65px}
+.settings-modal .settings{gap:15px}
+@media(max-width:540px){
+ .quality-choice button{min-width:54px;min-height:36px;font-size:14px}
+ .settings-modal .settings{gap:12px}
+}
+@media(max-height:720px){
+ .settings-modal .settings{gap:10px;margin-block:12px}
+ .settings-modal .modal-actions{margin-top:14px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .settings-modal{width:min(740px,100%);padding-inline:26px}
+ .settings-modal .settings{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 20px;margin-block:9px}
+ .settings-modal .style-choice>span,.settings-modal .setting-line span{font-size:14px}
+ .settings-modal .style-choice button{min-width:52px;min-height:31px}
+ .settings-modal .modal-actions{margin-top:7px}
+ .settings-modal .song-credit{font-size:13px}
+}

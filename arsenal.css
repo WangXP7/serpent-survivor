@@ -289,3 +289,38 @@
  .forge-foot{bottom:-9px}
  .forge-head h2{font-size:17px}
 }
+/* Keep the heading, dismiss action and confirmation outside the scroller. */
+.forge-modal{display:flex;flex-direction:column;overflow:hidden}
+.forge-head,.forge-foot{flex:none}
+.forge-modal .forge-core{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px;scrollbar-gutter:stable}
+.forge-modal .forge-foot{position:relative;bottom:auto}
+@media(max-width:710px) and (orientation:portrait){
+ .forge-core .rune-detail,.forge-core .rune-book{flex:none}
+ .forge-modal .forge-foot{padding-bottom:4px}
+ .forge-modal .forge-core{gap:8px;padding:3px;scrollbar-gutter:auto}
+ .forge-modal .forge-head{margin-bottom:4px}
+ .forge-modal .recipe{font-size:13px;padding-top:7px;padding-bottom:7px}
+}
+@media(max-width:400px) and (orientation:portrait){
+ .forge-modal .forge-core{padding:2px}
+ .forge-modal .forge-head p{display:none}
+ .forge-modal .rune-cell .rune-frame{font-size:35px}
+ .forge-modal .rune-cell{padding:4px 1px 3px}
+ .forge-modal .recipe{font-size:13px;padding:6px 0}
+ .forge-modal .rune-detail{padding-block:10px}
+ .forge-modal .rune-info{gap:4px}
+ .forge-modal .rune-info p{font-size:13.5px}
+ .forge-modal .presets{gap:0}
+ .forge-modal .rune-pair{display:grid}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .forge-modal .forge-core{align-items:start;scrollbar-gutter:auto}
+ .forge-modal .rune-shelf{gap:4px;row-gap:4px}
+ .forge-head{margin-bottom:3px}
+ .forge-modal .rune-pair{display:none}
+ .forge-modal .rune-core{padding:0}
+}
+@media(max-width:330px) and (orientation:portrait){
+ .forge-modal .rune-info p{font-size:13px}
+ .forge-modal .recipe{font-size:12px}
+}

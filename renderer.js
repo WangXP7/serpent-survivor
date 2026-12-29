@@ -14,7 +14,11 @@
   const files=['ruins','brood','sentinel','effects','lanes','sweeps','wound','whip','atmosphere'];
   const rows={melee:0,ranged:1,elite:2};
   const state={numbers:[],shake:0,hurt:0,attack:0,facing:-1,lean:0,walking:false,dirty:true,health:120};
-  const skinned=[], compact=[], ally=[], seen=[];
+  const skinned=[], compact=[], ally=[], seen=[], closeHero=[];
+  function scaledCopy(source,ratio){
+    const ch=surface(Math.round(source.width*ratio),Math.round(source.height*ratio)),pen=ch.getContext('2d');
+    pen.imageSmoothingEnabled=true;pen.imageSmoothingQuality='high';pen.drawImage(source,0,0,ch.width,ch.height);return ch;
+  }
   function surface(w,h){
     const c=document.createElement('canvas'); c.width=w;c.height=h;return c;
   }
@@ -28,14 +32,20 @@
   // Most desktop mobs occupy 77 × 92 CSS pixels. Prefilter the two regular
   // rows once so that distant legs and cap details don't shimmer in motion.
   function halfSheet(source){
-    const c=surface(132*8,132*2),brush=c.getContext('2d');
+    const count=source.width/264,c=surface(132*count,132*2),brush=c.getContext('2d');
     brush.imageSmoothingEnabled=true;
     brush.imageSmoothingQuality='high';
-    brush.drawImage(source,0,0,264*8,264*2,0,0,c.width,c.height);
+    brush.drawImage(source,0,0,264*count,264*2,0,0,c.width,c.height);
     return c;
   }
   let currentTheme=null;
-  const paintedArt={ruins:'temple',brood:'brood',sentinel:'sentinel',brazier:'brazier',arts:'arts'};
+  const paintedArt={ruins:'temple-hd',brood:'brood-hd',sentinel:'hero-hd',brazier:'relic-hd',arts:'arts'};
+  function prop(slot,x,y,w,h,opacity=1){
+    if(!currentTheme||!cache.brazier)return;
+    ctx.globalAlpha=opacity;
+    ctx.drawImage(cache.brazier,288*(slot%3),288*Math.floor(slot/3),288,288,x-w*.5,y-h*.5,w,h);
+    ctx.globalAlpha=1;
+  }
   function source(name,painted){
     return painted&&paintedArt[name] ? 'assets/paint/'+paintedArt[name]+'.webp' : 'assets/art/'+name+'.svg';
   }
@@ -55,10 +65,13 @@
     // Change the complete set atomically, even on a slow network or a failed download.
     const enemySheets=[next.brood,copy(next.brood,'brightness(1.56) saturate(0.7)'),
       copy(next.brood,'hue-rotate(53deg) saturate(.92) brightness(1.08)')];
-    const heroSheets=[next.sentinel,copy(next.sentinel,'sepia(.83) saturate(1.68) brightness(1.25)')];
+    const heroSheets=[painted?copy(next.sentinel,'brightness(1.23) saturate(1.14)'):next.sentinel,copy(next.sentinel,'sepia(.83) saturate(1.68) brightness(1.25)')];
+    const close=heroSheets.map(src=>scaledCopy(src,.5));
+    if(painted)next.gem=scaledCopy(next.brazier,1/6);
     const smallSheets=enemySheets.map(halfSheet);
     Object.assign(cache,next);
     compact.splice(0,compact.length,...smallSheets);
+    closeHero.splice(0,closeHero.length,...close);
     skinned.splice(0,skinned.length,...enemySheets);ally.splice(0,ally.length,...heroSheets);
     currentTheme=painted;
     state.dirty=true;
@@ -67,7 +80,7 @@
   function resize(game){
     const r=canvas.getBoundingClientRect();
     if(!r.width||!r.height)return;
-    const dpr=Math.min(2,window.devicePixelRatio||1,Math.max(1,Math.sqrt(4000000/(r.width*r.height))));
+    const dpr=Math.min(options.quality==='lite'?1:2,window.devicePixelRatio||1,Math.max(1,Math.sqrt(4000000/(r.width*r.height))));
     // Maintain screen-space sprite sizes until the whole map fits. Then
     // scale up only enough to cover the viewport, including ultrawide/4K.
     const scale=Math.max(innerWidth>950?.75:.55,r.width/W,r.height/H);
@@ -167,13 +180,21 @@
     ctx.drawImage(floor,x*rx,y*ry,width*rx,height*ry,x,y,width,height);
     groundLighting(t,phase,bounds);
     if(game.biome)layer(window.SerpentBattleFX?.terrain,game);
+    layer(window.SerpentLight?.ground,game);
+    if(currentTheme&&options.quality!=='lite'){
+      for(const [ox,oy,size] of [[421,41,122],[1170,38,114],[2500,30,91],[2821,1950,139],[1910,1964,102],[828,1964,107],[42,1155,136],[3160,890,108]]){
+        if(!visible(ox,oy,140))continue;
+        stamp('shade',ox,oy+38,size*1.15,size*.45,.87);
+        prop(4,ox,oy,size,size,.84);
+      }
+    }
     for (const [x,y] of pillars) {
       if(!visible(x,y,210))continue;
       const flicker=options.reduced?0:Math.sin(7*t+x)*.04+Math.cos(t*11+y)*.06;
       stamp('heat',x,y-75,395+flicker*170,350,.36);
       if(currentTheme) {
         stamp('shade',x,y+48,172,76,.94);
-        ctx.drawImage(cache.brazier,x-72,y-79,144,147);
+        prop(0,x,y-6,137,145);
         stamp('heat',x,y-52,215,207,.56+flicker);
         const sequence=options.reduced?0:(Math.floor(t*14+x+y/17)%8);
         atmosphere(8+sequence,x+flicker*11,y-71,100+flicker*15,115+flicker*60,.98);
@@ -187,7 +208,7 @@
         stamp('wisp', x+Math.sin(i*9+y+t*4)*18,y-78-rise*89,9,17,1-rise);
       }
     }
-    if(!options.reduced)for(let i=0;i<(game.biome?28:135);i++){
+    if(!options.reduced&&options.quality!=='lite')for(let i=0;i<(game.biome?28:65);i++){
       let x=(i*173+45*Math.sin(t*.23+i))%W,y=(i*97-t*(7+i%9)+H*50)%H;
       if(visible(x,y,10))stamp(i%7?'wisp':'shine',x,y,6+i%6,9+i%7,.36+Math.sin(t*1.9+i)*.25);
     }
@@ -208,7 +229,11 @@
       if(!visible(c.x,c.y,24))continue;
       const big=c.value>10,size=big?44:29;
       const y=c.y+(options.reduced?0:Math.sin(t*3+c.x)*2);
-      stamp('crystal',c.x,y,size,size,1);
+      if(currentTheme){
+        if(!lite)stamp('crystal',c.x,y,size*.96,size,.5);
+        ctx.drawImage(cache.gem,48,0,48,48,c.x-size*.47,y-size*.42,size*.94,size*.84);
+      }
+      else stamp('crystal',c.x,y,size,size,1);
       if(!lite&&!options.reduced&&big)stamp('shine',c.x-5,y-8,13,13,.55+.35*Math.cos(t*6));
     }
   }
@@ -266,12 +291,13 @@
     ctx.save();ctx.translate(x,y);ctx.scale(-facing*size,size);
     if(!ghost)ctx.rotate(options.reduced?0:state.lean);
     ctx.globalAlpha=alpha;
-    ctx.drawImage(ally[ghost?1:0],300*frameIndex,swing?300:0,300,300,-98,-104,196,196);
+    const small=view.s*view.dpr*size<=.85,w=(currentTheme?320:300)*(small?.5:1),hh=currentTheme?213:196,cells=currentTheme?12:8;
+    ctx.drawImage((small?closeHero:ally)[ghost?1:0],w*(frameIndex%cells),swing?w:0,w,w,-hh*.5,-hh*.53,hh,hh);
     ctx.restore();
   }
   function enemy(e,t,lite){
-    const boss=e.type==='elite', width=boss?193:103, height=boss?228:122;
-    const bar=boss?126:62,walk=Math.floor(e.walk*1.32)%8;
+    const boss=e.type==='elite',width=(boss?193:103)*(currentTheme?1.07:1),height=(boss?228:122)*(currentTheme?1.03:1);
+    const bar=boss?126:62,walk=currentTheme?Math.floor(e.walk*2.05)%12:Math.floor(e.walk*1.32)%8;
     const sprite=e.flash>0&&!e.poison&&!options.reduced?1:e.poison>0?2:0;
     if(boss){
       atmosphere(3,e.x,e.y,208,208,.63,options.reduced?0:t*.52);
@@ -300,8 +326,8 @@
         const y=w.top+35+i*80,x=w.x-(i%3)*39;
         if(!visible(x,y,345))continue;
         ctx.drawImage(cache.lanes,0,450,1300,155,x-310,y-33,343,76);
-        hero(x,y,(Math.floor(t*17)+i)%8,1,.78,false,true,.9);
-        if(i%2===0)hero(x-154,y+30,(Math.floor(t*15)+i+3)%8,1,.65,false,true,.54);
+        hero(x,y,(Math.floor(t*(currentTheme?26:17))+i)%(currentTheme?12:8),1,.78,false,true,.9);
+        if(i%2===0)hero(x-154,y+30,(Math.floor(t*(currentTheme?23:15))+i+3)%(currentTheme?12:8),1,.65,false,true,.54);
         stamp('shine',x+28,y-19,31,38,.87);
       }
     }
@@ -419,19 +445,21 @@
     }
     layer(window.SerpentBattleFX?.front,game);
     if(game.spells)layer(window.SerpentSpellArt?.front,game);
-    if(game.trial)layer(window.SerpentTrialArt?.front,game,{hero,enemy,stamp});
+    if(game.trial)layer(window.SerpentTrialArt?.front,game,{hero,enemy,stamp,prop:currentTheme?prop:null});
     for(const e of game.enemies)if(e.attack)warningEdge(e.attack,p,seen.length>155);
     // Foreground layer protects the player's silhouette in dense waves.
-    const index=state.attack>0?Math.floor((.33-state.attack)*8/.33)%8:Math.floor(t*(state.walking?12:6))%8;
+    const frames=currentTheme?12:8;
+    const index=state.attack>0?Math.min(frames-1,Math.floor((.33-state.attack)*frames/.33)):Math.floor(t*frames*(state.walking?1.6:.74))%frames;
     atmosphere(6,p.x,p.y,212,213,options.reduced?.38:.51+.1*Math.cos(t*3.6));
     stamp('aura',p.x,p.y+37,154,79,.96);
     hero(p.x,p.y,index,state.facing,1,state.attack>0,false,p.invuln>0&&!options.reduced&&Math.floor(t*15)%2?.75:1);
-    stamp('focus',p.x,p.y-105+(options.reduced?0:Math.sin(t*5)*3),39,39,.97);
+    stamp('focus',p.x,p.y-110+(options.reduced?0:Math.sin(t*5)*3),39,39,.97);
+    layer(window.SerpentLight?.front,game);
     numbers(p);
     ctx.restore();
     if(state.hurt>0) {ctx.globalAlpha=state.hurt*(options.reduced?.32:.85);ctx.drawImage(cache.wound,0,0,v.w,v.h);ctx.globalAlpha=1;}
   }
   window.SerpentArt={load,resize,draw,step,reset,feedback,view,
-    snapshot:()=>({scale:view.s,width:view.w,height:view.h,artStyle:currentTheme?'painted':'vector',sheets:files.filter(k=>cache[k]).length,
+    snapshot:()=>({quality:options.quality,frames:currentTheme?12:8,scale:view.s,width:view.w,height:view.h,artStyle:currentTheme?'painted':'vector',sheets:files.filter(k=>cache[k]).length,
       drawnEnemies:seen.length,offsetX:view.dx,offsetY:view.dy})};
 })();
