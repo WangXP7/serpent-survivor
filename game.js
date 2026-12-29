@@ -355,7 +355,8 @@
     $('.vitals').classList.toggle('charged',p.energy>=p.energyCost);
     for(const [id,value,max] of [['hp',p.hp,p.maxHp],['energy',p.energy,100],['xp',p.xp,p.nextXp]]){
       const bar=$('#'+id+'-bar'),gauge=bar.parentElement;
-      bar.style.width=Math.min(100,value/max*100)+'%';
+      // Leave layout fixed while health, energy and experience animate.
+      bar.style.transform='scaleX('+clamp(value/max,0,1)+')';
       gauge.setAttribute('aria-valuemax',max);
       gauge.setAttribute('aria-valuenow',Math.min(max,Math.round(value)));
     }
@@ -363,8 +364,9 @@
       const el=slots[s.id],energy=s.id==='legion'&&p.energy<p.energyCost,ready=!energy&&s.cd<=0;
       const cooldown=s.cd>0?Math.max(.1,s.cd).toFixed(1):'';
       const waiting=energy?Math.floor(100*p.energy/p.energyCost)+'%':'';
-      el.counter.textContent=cooldown||waiting;
-      el.shade.style.height=clamp(s.cd/(s.base*p.haste),0,1)*87+'%';
+      const label=cooldown||waiting;
+      if(el.counter.textContent!==label)el.counter.textContent=label;
+      el.shade.style.transform='scaleY('+clamp(s.cd/(s.base*p.haste),0,1)+')';
       if(s.id==='legion')el.cast.title='召集消耗 '+p.energyCost+' 能量 · 横贯战场，击退敌群';
       el.el.classList.toggle('trigger-ready',ready);
       el.cast.setAttribute('aria-label',s.name+(cooldown?'，冷却 '+cooldown+' 秒':waiting?'，充能 '+waiting:'，已就绪'));

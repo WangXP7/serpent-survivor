@@ -32,9 +32,14 @@ const outdir=process.env.SERPENT_TEST_DIR;
   await p.keyboard.press('p');await click('#again');
   await p.evaluate(()=>{__run.skills.slice(4).forEach(s=>s.cd=2.4)});
   for(const a of ['gravity','stasis','gale'])await click('[data-skill="'+a+'"] .auto-btn');
-  await p.waitForFunction(()=>serpentDemo.snapshot().time>=2.45);
+  // The test sets a relative cooldown after clicking restart. The first
+  // browser frame may already have advanced the clock by more than 50 ms.
+  await p.waitForFunction(()=>__run.state==='playing'&&__run.skills.slice(4).every(s=>!s.auto&&s.cd===0)
+    &&!!__run.nearest(__run.p.x,__run.p.y,308));
+  const manual=await snap();
   for(const a of ['3','4','5'])await p.keyboard.press(a);
-  const s=await snap();assert(s.skills.slice(4).every(x=>!x.auto));assert.equal(s.audio.artsLoaded,true);assert(s.spells.ids.every(k=>s.stats[k]>0));
+  const s=await snap();assert(s.skills.slice(4).every(x=>!x.auto&&x.cd>0));assert.equal(s.audio.artsLoaded,true);
+  for(const id of s.spells.ids)assert.equal(s.stats[id],manual.stats[id]+1,id+' must cast exactly once by hotkey');
   await p.waitForFunction(()=>serpentDemo.snapshot().state==='upgrade');
   await out('upgrade');let k=await p.evaluate(()=>window.__run.choices.findIndex(x=>x.icon!==x.id));
   await p.keyboard.press(''+(k+1));

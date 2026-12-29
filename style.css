@@ -105,7 +105,7 @@ body[data-screen="ready"] .tools button{width:46px;height:46px}
 .energy-label{font-size:13px;color:#eec679;margin:5px 0 3px}
 .energy-label span+span{font-size:14px}
 .track{height:10px;background:#091215;overflow:hidden;box-shadow:0 0 0 1px #b29f6f50;transform:skewX(-16deg);position:relative}
-.track i{display:block;height:100%;width:100%;transition:width .135s linear;box-shadow:inset 0 1px #fffbec80,inset 0 -2px #0310223b}
+.track i{display:block;height:100%;width:100%;transform-origin:left center;transition:transform .135s linear;box-shadow:inset 0 1px #fffbec80,inset 0 -2px #0310223b}
 .track:after{position:absolute;content:"";inset:0;background:url("assets/art/rail.svg") center/100% 100% no-repeat}
 .health{margin:5px 0 0;height:11px}
 .health i{background:linear-gradient(90deg,#943328,#e94637 52%,#ff8760)}
@@ -149,7 +149,7 @@ body[data-screen="ready"] .tools button{width:46px;height:46px}
 .skill.trigger-ready .skill-trigger,.skill-trigger:not(:disabled):hover{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--tint) 48%,transparent));color:var(--tint)}
 .skill-trigger:hover .glyph{transform:scale(1.09)}
 .skill[data-skill=legion].trigger-ready .skill-trigger{animation:throb .82s infinite alternate}
-.cool-mask{position:absolute;inset:auto 4px 4px;background:linear-gradient(#03121db8,#0a1d24a8);transition:height .1s linear;pointer-events:none}
+.cool-mask{position:absolute;inset:auto 4px 4px;height:87%;transform-origin:center bottom;transform:scaleY(0);background:linear-gradient(#03121db8,#0a1d24a8);transition:transform .1s linear;pointer-events:none}
 .cd-text{position:absolute;z-index:2;inset:auto 6% 5%;display:grid;place-items:center;background:linear-gradient(90deg,transparent,#020b10e8 19% 81%,transparent);padding:1px 0 2px;font:700 18px var(--display);color:#fff7d5;line-height:1;text-shadow:0 2px 3px #000,1px -1px 1px #000,-1px -1px #000}
 .cd-text:empty{display:none}
 .skill-copy{display:flex;flex-direction:column;align-items:flex-start;gap:5px;white-space:nowrap}

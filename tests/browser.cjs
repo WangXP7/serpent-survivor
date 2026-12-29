@@ -231,6 +231,43 @@ async function offline(browser){
  await page.close();
  return pressure;
 }
+// Hold the simulation only while checking settled HUD geometry. The production
+// refresh loop, CSS transitions, meter attributes and skill slots stay active.
+async function meterGeometry(page) {
+ await page.evaluate(()=>{
+   const g=window.__run;
+   g.update=()=>{};
+   Object.assign(g.p,{hp:60,maxHp:120,energy:0,xp:25,nextXp:100});
+   g.skills.forEach((s,i)=>{s.cd=s.base*g.p.haste*[0,.25,.5,1,1.3,.75,0][i];});
+ });
+ for(const [width,height,reduced] of [[1866,892,false],[390,844,true]]){
+   await page.setViewportSize({width,height});
+   await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
+   if(reduced)await page.evaluate(()=>{
+     const g=window.__run;
+     Object.assign(g.p,{hp:120,energy:100,xp:127});
+     g.skills.forEach((s,i)=>{s.cd=i===0?s.base*g.p.haste:0;});
+   });
+   await page.waitForFunction(want=>document.querySelector('#energy-bar').parentElement.getAttribute('aria-valuenow')===want,reduced?'100':'0');
+   await page.evaluate(()=>Promise.all([...document.querySelectorAll('.track i,.cool-mask')].flatMap(el=>el.getAnimations().map(a=>a.finished.catch(()=>{})))));
+   const values=await page.evaluate(()=>{
+     const bars=['hp','energy','xp'].map(id=>{
+       const bar=document.getElementById(id+'-bar'),rect=bar.parentElement;
+       const scale=new DOMMatrix(getComputedStyle(bar).transform).a;
+       return [Math.round(100*scale),+rect.getAttribute('aria-valuenow')];
+     });
+     const masks=[...document.querySelectorAll('.skill-trigger .cool-mask')].map(el=>{
+       const r=el.getBoundingClientRect(),button=el.parentElement.getBoundingClientRect();
+       if(!button.height||Math.abs(r.bottom-button.bottom+4)>1.5)throw Error('Cooldown mask escaped its slot');
+       return Math.round(r.height/button.height*100/.87);
+     });
+     return {bars,masks};
+   });
+   assert.deepEqual(values.bars,reduced?[[100,120],[100,100],[100,100]]:[[50,60],[0,0],[25,25]]);
+   assert.deepEqual(values.masks,reduced?[100,0,0,0,0,0,0]:[0,25,50,100,100,75,0]);
+ }
+ console.log('PASS 桌面与窄屏生命、能量、满经验、七技能冷却遮罩及减少动态');
+}
 async function http(browser){
  const page=await open(browser,true);
  await page.click('#sound');await page.waitForFunction(()=>window.measuredBgm?.()>.001);
@@ -253,6 +290,7 @@ async function http(browser){
  await page.click('#sound');await painted(page,true);await page.click('#confirm');
  await page.click('#begin');await page.waitForFunction(()=>window.measuredBgm?.()>.001);
  const final=await snapshot(page);assert.equal(final.render.artStyle,'painted');
+ await meterGeometry(page);
  await page.close();
  console.log('PASS 网页资源、配乐电平、静音、恢复、设置保存、两套画风切换');
  return {musicDuration:resumed.audio.duration,measuredOutput:true,rememberedOptions:true};
