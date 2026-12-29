@@ -7,6 +7,9 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const distanceSq=(a,b)=>{const x=a.x-b.x,y=a.y-b.y;return x*x+y*y;};
 // The same bounds drive the wind-up, its overlay, and the damage check.
 const sonic=Object.freeze({duration:1.35,length:650,halfWidth:43});
+// Keep optional modules outside the simulation factory for browser and Node use.
+const spells=()=>typeof module==='object'?require('./spells.js'):globalThis.SerpentSpells;
+const trials=()=>typeof module==='object'?require('./trials.js'):globalThis.SerpentTrials;
 const tempos=Object.freeze({
  classic:{name:'经典',initial:36,speed:185,opening:420,haste:1,magnet:142,interval:1,elite:120,period:120,ranged:25,regen:1.8,delay:5,spawn:0},
  rush:{name:'疾战',initial:52,speed:232,opening:202,haste:.9,magnet:188,interval:.73,elite:45,period:90,ranged:10,regen:2.1,delay:7,spawn:10},
@@ -36,12 +39,26 @@ class Game{
  constructor(seed=Date.now()){this.seed=seed>>>0;this.reset();}
  random(){this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;return this.seed/4294967296;}
  reset(){this.time=0;this.state='ready';this.pace='classic';this.tempo=tempos.classic;this.emergences=[];this.breachClock=3.6;this.breachIndex=0;this.enemies=[];this.pools=[];this.bottles=[];this.waves=[];this.crystals=[];this.effects=[];this.events=[];this.nextId=1;this.spawnClock=0;this.nextElite=120;this.lastLevel=-Infinity;this.phase=0;this.choices=[];this.build={};
+  this.spells=null;this.trial=null;this.biome=null;this.upgradePool=upgrades;
   this.stats={kills:0,damage:0,combos:0,crystals:0,poison:0,poisonCasts:0,tail:0,curse:0,legion:0,elites:0,hits:0};
   this.viewport={width:VIEW_W,height:VIEW_H};
   this.p={x:W/2,y:H/2,angle:-Math.PI/2,hp:120,maxHp:120,energy:30,level:1,xp:0,nextXp:22,speed:185,invuln:0,power:1,tailDamage:24,reach:146,arc:Math.PI*1.2,strikes:1,haste:1,bottles:1,poolRadius:100,duration:5,poisonDuration:2.5,poisonDamage:21,maxStacks:1,slow:.36,curseRadius:270,curseDuration:5,vulnerability:.25,cursePoison:.7,blastDamage:34,blastRadius:82,pushPoison:0,knock:260,legionDamage:190,energyCost:100,killEnergy:1.2,energyRegen:1.8,magnet:142,xpBonus:1,armor:1};
   this.skills=[{id:'tail',name:'尾击',key:'自动',icon:'tail',base:1.05,cd:.15,auto:true},{id:'poison',name:'毒瓶',key:'1',icon:'poison',base:5.6,cd:1,auto:true},{id:'curse',name:'诅咒',key:'2',icon:'curse',base:8,cd:2.5,auto:true},{id:'legion',name:'蛇人召集',key:'空格',icon:'legion',base:18,cd:0,auto:true}];
  }
- start(options={}){this.state='playing';this.emit('banner',{text:'第一幕 · 孢子苏醒'});this.setPace(options.pace);for(let i=0;i<this.tempo.initial;i++){const angle=i/this.tempo.initial*TAU,radius=this.tempo.opening+this.random()*(this.pace==='classic'?340:365);this.spawn('melee',{x:clamp(this.p.x+Math.cos(angle)*radius*1.25,76,W-76),y:clamp(this.p.y+Math.sin(angle)*radius*.8,76,H-76)});}}
+ start(options={}){
+  if(this.state!=='ready')this.reset();
+  this.state='playing';
+  if(Array.isArray(options.spells)&&options.spells.length){
+   this.spells=spells().create(this,options.spells);
+   this.upgradePool=upgrades.concat(spells().upgrades.filter(u=>this.spells.ids.includes(u.icon)));
+  }
+  this.setPace(options.pace);for(let i=0;i<this.tempo.initial;i++){const angle=i/this.tempo.initial*TAU,radius=this.tempo.opening+this.random()*(this.pace==='classic'?340:365);this.spawn('melee',{x:clamp(this.p.x+Math.cos(angle)*radius*1.25,76,W-76),y:clamp(this.p.y+Math.sin(angle)*radius*.8,76,H-76)});}
+  if(options.mode&&options.mode!=='classic'&&trials()){
+   this.trial=trials().create(this,options.mode,options.chapter??0);
+   this.biome=this.trial?.chapter.biome||null;
+  }
+  this.emit('banner',{text:this.trial?this.trial.chapter.name:'第一幕 · 孢子苏醒'});
+ }
  setPace(pace){
   this.pace=Object.hasOwn(tempos,pace)?pace:'classic';
   const q=this.tempo=tempos[this.pace];
@@ -111,7 +128,7 @@ class Game{
   }
   return best;
  }
- cast(id){if(this.state!=='playing')return false;const s=this.skills.find(s=>s.id===id),p=this.p;if(!s||s.cd>0)return false;if(id==='legion'&&p.energy<p.energyCost)return false;// Filter by the enemy's hit radius first. A big elite can be in reach
+ cast(id){if(this.state!=='playing')return false;const s=this.skills.find(s=>s.id===id),p=this.p;if(!s||s.cd>0)return false;if(this.spells&&this.spells.ids.includes(id))return spells().cast(this,id);if(id==='legion'&&p.energy<p.energyCost)return false;// Filter by the enemy's hit radius first. A big elite can be in reach
   // even when a nearer small mob is outside the arc.
   const range=id==='tail'?p.reach:id==='curse'?p.curseRadius:Infinity;
   const target=id==='legion'?null:this.nearest(p.x,p.y,range);
@@ -126,21 +143,41 @@ class Game{
    if(e.poisonSum>=.5)this.emit('number',{x:e.x,y:e.y-42,value:Math.round(e.poisonSum),kind:'poison'});
    e.poisonSum=0;e.poisonNext=this.time+.34;
  }
- damage(e,amount,source){if(e.hp<=0)return 0;let value=amount*(e.curse>0?1+this.p.vulnerability:1);if(source==='poison')value*=((e.curse>0?1+this.p.cursePoison:1)+(e.pushed>0?this.p.pushPoison:0));const actual=Math.min(e.hp,value);e.hp-=value;e.flash=.1;this.stats.damage+=actual;if(source==='poison')this.stats.poison+=actual;
+ damage(e,amount,source){if(e.hp<=0)return 0;let value=amount*(e.curse>0?1+this.p.vulnerability:1);if(source==='poison')value*=((e.curse>0?1+this.p.cursePoison:1)+(e.pushed>0?this.p.pushPoison:0));if(e.trialArmor>0)value*=1-clamp(e.trialArmor,0,1);const actual=Math.min(e.hp,value);e.hp-=value;e.flash=.1;this.stats.damage+=actual;if(source==='poison')this.stats.poison+=actual;
   if(source==='poison'){
     // Pool ticks run at simulation speed. The UI receives readable groups of hits.
     e.poisonSum=(e.poisonSum||0)+actual;
     if(this.time>=(e.poisonNext??(e.poisonNext=this.time+.34))||e.hp<=0)this.flushPoison(e);
   }else this.emit('number',{x:e.x,y:e.y-36,value:Math.round(value),kind:source});
-  if(e.hp<=0){if(e.poisonSum)this.flushPoison(e);this.stats.kills++;if(e.type==='elite')this.stats.elites++;this.p.energy=Math.min(100,this.p.energy+this.p.killEnergy);this.crystals.push({x:e.x,y:e.y,value:e.type==='elite'?18:e.type==='ranged'?5:3,age:0});this.effect('death',e.x,e.y,{r:e.r,life:.4,color:e.type==='elite'?'#c3a75e':'#98a56a'});if(e.type==='elite'){this.p.hp=Math.min(this.p.maxHp,this.p.hp+14);this.emit('banner',{text:'精英击破 · 恢复 14 生命'});}}
+  if(e.hp<=0){if(e.poisonSum)this.flushPoison(e);this.stats.kills++;if(e.type==='elite')this.stats.elites++;this.p.energy=Math.min(100,this.p.energy+this.p.killEnergy);this.crystals.push({x:e.x,y:e.y,value:e.type==='elite'?18:e.type==='ranged'?5:3,age:0});this.effect('death',e.x,e.y,{r:e.r,life:.4,color:e.type==='elite'?'#c3a75e':'#98a56a'});if(e.type==='elite'){this.p.hp=Math.min(this.p.maxHp,this.p.hp+14);this.emit('eliteDown',{x:e.x,y:e.y});this.emit('banner',{text:'精英击破 · 恢复 14 生命'});}
+   if(this.trial)trials().kill(this,e,source);
+  }
   return actual;
  }
- hit(amount){if(this.p.invuln>0)return;this.p.hp=Math.max(0,this.p.hp-amount*this.p.armor);this.p.invuln=.65;this.stats.hits++;this.emit('hurt');this.emit('number',{x:this.p.x,y:this.p.y-51,value:'−'+Math.ceil(amount*this.p.armor),kind:'hurt'});this.emit('shake',{amount:7});this.emit('sound',{kind:'hurt'});if(this.p.hp<=0){this.state='dead';this.emit('end',{win:false});}}
- levelUp(){if(this.p.xp<this.p.nextXp||this.state!=='playing'||this.time-this.lastLevel<this.tempo.delay)return;this.lastLevel=this.time;this.p.xp-=this.p.nextXp;this.p.level++;this.p.nextXp=Math.floor((18+this.p.level*10+this.p.level**1.4+Math.max(0,this.p.level-8)**2*1.75)*(this.tempo.spawn?1.27:1));this.p.hp=Math.min(this.p.maxHp,this.p.hp+9);let pool=upgrades.filter(u=>(this.build[u.id]||0)<u.max);this.choices=[];if(!pool.length)return;for(let i=0;i<3&&pool.length;i++){const n=Math.floor(this.random()*pool.length);this.choices.push(pool.splice(n,1)[0]);}this.state='upgrade';this.emit('upgrade');this.emit('sound',{kind:'level'});}
- choose(index){if(this.state!=='upgrade'||!this.choices[index])return false;const u=this.choices[index];u.apply(this);this.build[u.id]=(this.build[u.id]||0)+1;this.state='playing';this.choices=[];this.emit('chosen',{id:u.id});this.levelUp();return true;}
+ hit(amount){if(this.state!=='playing'||this.p.invuln>0||!(amount>0))return;if(this.spells&&spells().block(this,amount))return;this.p.hp=Math.max(0,this.p.hp-amount*this.p.armor);this.p.invuln=.65;this.stats.hits++;this.emit('hurt');this.emit('number',{x:this.p.x,y:this.p.y-51,value:'−'+Math.ceil(amount*this.p.armor),kind:'hurt'});this.emit('shake',{amount:7});this.emit('sound',{kind:'hurt'});if(this.p.hp<=0){this.state='dead';this.emit('end',{win:false});}}
+ levelUp(){if(this.p.xp<this.p.nextXp||this.state!=='playing'||this.time-this.lastLevel<this.tempo.delay)return;this.lastLevel=this.time;this.p.xp-=this.p.nextXp;this.p.level++;this.p.nextXp=Math.floor((18+this.p.level*10+this.p.level**1.4+Math.max(0,this.p.level-8)**2*1.75)*(this.tempo.spawn?1.27:1));this.p.hp=Math.min(this.p.maxHp,this.p.hp+9);let pool=this.upgradePool.filter(u=>(this.build[u.id]||0)<u.max);this.choices=[];if(!pool.length)return;// Offer an equipped art whenever one can still improve. Keep at least
+  // one standard card and shuffle the final order, even near rank caps.
+  if(this.spells&&this.spells.ids.length){
+   for(const extended of [true,false]){
+    const subset=pool.filter(v=>this.spells.ids.includes(v.icon)===extended);
+    if(subset.length){const u=subset[Math.floor(this.random()*subset.length)];this.choices.push(u);pool.splice(pool.indexOf(u),1);}
+   }
+  }
+  while(this.choices.length<3&&pool.length)this.choices.push(pool.splice(Math.floor(this.random()*pool.length),1)[0]);
+  if(this.spells)for(let i=this.choices.length-1;i>0;i--){const j=Math.floor(this.random()*(i+1));[this.choices[i],this.choices[j]]=[this.choices[j],this.choices[i]];}
+  this.state='upgrade';this.emit('upgrade');this.emit('sound',{kind:'level'});}
+ choose(index){if(this.state!=='upgrade'||!this.choices[index])return false;const u=this.choices[index],extended=this.spells?.ids.includes(u.icon),wasAwake=extended&&spells().awakened(this,u.icon);u.apply(this);this.build[u.id]=(this.build[u.id]||0)+1;this.state='playing';this.choices=[];this.emit('chosen',{id:u.id});
+  if(extended&&!wasAwake&&spells().awakened(this,u.icon)){
+   const art=this.skills.find(s=>s.id===u.icon);
+   this.emit('banner',{text:art.name+' · 觉醒'});this.emit('sound',{kind:'awaken'});
+   art.cd=0;
+  }
+  this.levelUp();return true;}
  update(dt,input={}){if(this.state!=='playing')return;dt=Math.min(dt,.05);this.time=Math.min(600,this.time+dt);const p=this.p;p.invuln=Math.max(0,p.invuln-dt);p.energy=Math.min(100,p.energy+p.energyRegen*dt);
+  if(this.trial){input=trials().before(this,dt,input)||input;if(this.state!=='playing')return;}
   let dx=input.x||0,dy=input.y||0,l=Math.hypot(dx,dy);if(l>0){dx/=Math.max(1,l);dy/=Math.max(1,l);p.x=clamp(p.x+dx*p.speed*dt,90,W-90);p.y=clamp(p.y+dy*p.speed*dt,90,H-90);const target=this.nearest();if(!target||dist(target,p)>p.reach)p.angle=Math.atan2(dy,dx);}
   for(const s of this.skills){s.cd=Math.max(0,s.cd-dt);if(s.auto&&s.cd<=0)this.cast(s.id);}
+  if(this.spells)spells().update(this,dt);
   if(this.tempo.spawn)this.breaches(dt);
   this.spawnClock-=dt;const encounter=this.encounter();if(this.spawnClock<=0){this.spawnClock+=encounter.interval;for(let i=0;i<encounter.batch&&this.enemies.length<encounter.cap;i++)this.spawn();}
   if(this.time>=this.nextElite&&this.nextElite<540){
@@ -169,17 +206,18 @@ class Game{
     if(e.poisonSum)this.flushPoison(e);
     e.stacks=0;
    }
-   if(e.hp<=0)continue;const d=Math.max(1,dist(e,p)),ax=(p.x-e.x)/d,ay=(p.y-e.y)/d;e.walk+=dt*e.speed*.12;
+   if(e.hp<=0||e.stopUntil>this.time)continue;const d=Math.max(1,dist(e,p)),ax=(p.x-e.x)/d,ay=(p.y-e.y)/d;e.walk+=dt*e.speed*.12;
    if(e.type==='ranged'){e.shootCd-=dt;if(e.attack){e.attack.t+=dt;if(e.attack.t>=sonic.duration){const a=e.attack,proj=(p.x-a.x)*a.dx+(p.y-a.y)*a.dy,cross=Math.abs((p.x-a.x)*a.dy-(p.y-a.y)*a.dx);if(proj>=0&&proj<sonic.length&&cross<sonic.halfWidth)this.hit(e.damage*(e.curse>0?.6:1));if(this.state==='dead')return;this.emit('sound',{kind:'sonic'});this.effect('sonic',a.x,a.y,{dx:a.dx,dy:a.dy,length:sonic.length,life:.4});e.attack=null;e.shootCd=3.5+this.random()*2;}}else if(e.shootCd<=0&&d<630){const len=Math.hypot(p.x-e.x,p.y-e.y);
      e.attack={x:e.x,y:e.y,dx:len?(p.x-e.x)/len:1,dy:len?(p.y-e.y)/len:0,t:0};this.emit('sound',{kind:'alert'});}
    }
-   let speed=e.speed*(inside?1-p.slow:1);if(e.attack)speed=0;else if(e.type==='ranged'&&d<310)speed*=d<210?-.5:.1;
+   let speed=e.speed*(inside?1-p.slow:1)*(e.chillUntil>this.time?.48:1);if(e.attack)speed=0;else if(e.type==='ranged'&&d<310)speed*=d<210?-.5:.1;
    let sx=0,sy=0,cx=Math.floor(e.x/cell),cy=Math.floor(e.y/cell);for(let xx=cx-1;xx<=cx+1;xx++)for(let yy=cy-1;yy<=cy+1;yy++){const near=grid.get(xx+64*yy);if(!near)continue;for(const o of near){if(o===e||o.hp<=0)continue;let qx=e.x-o.x,qy=e.y-o.y,sq=qx*qx+qy*qy,min=(e.r+o.r)*.85;if(sq>0&&sq<min*min){const dd=Math.hypot(qx,qy),f=(min-dd)/min*38;sx+=qx/dd*f;sy+=qy/dd*f;}}}
    e.x=clamp(e.x+(ax*speed+e.vx+sx)*dt,73,W-73);e.y=clamp(e.y+(ay*speed+e.vy+sy)*dt,73,H-73);e.vx*=Math.exp(-7*dt);e.vy*=Math.exp(-7*dt);
    if(distanceSq(e,p)<(e.r+20)**2)this.hit(e.damage*(e.curse>0?.6:1));
    if(this.state==='dead')return;
   }
   for(const w of this.waves){w.t+=dt;w.x=w.start+w.t*Math.max(1050,(w.end-w.start)/1.9);for(const e of this.enemies)if(e.hp>0&&!w.hit.has(e.id)&&Math.abs(e.x-w.x)<115&&e.y+e.r>=w.top&&e.y-e.r<=w.bottom){w.hit.add(e.id);this.damage(e,p.legionDamage*p.power,'legion');e.vx=620;}w.dead=w.x>w.end;}this.waves=this.waves.filter(w=>!w.dead);
+  if(this.trial){trials().after(this,dt);if(this.state!=='playing')return;}
   this.enemies=this.enemies.filter(e=>e.hp>0);
   // Merge old distant crystals to keep late-run rendering and collection bounded.
   if(this.crystals.length>600){const bins=new Map();for(const c of this.crystals){const k=Math.round(c.x/70)+','+Math.round(c.y/70);if(bins.has(k))bins.get(k).value+=c.value;else bins.set(k,c);}this.crystals=[...bins.values()];}
@@ -187,7 +225,7 @@ class Game{
   for(const f of this.effects)f.life-=dt;this.effects=this.effects.filter(f=>f.life>0);
   if(this.time>=600&&this.state==='playing'){this.state='won';this.emit('end',{win:true});}else this.levelUp();
  }
- snapshot(){return {pace:this.pace,state:this.state,time:+this.time.toFixed(2),hp:+this.p.hp.toFixed(2),energy:+this.p.energy.toFixed(2),level:this.p.level,x:this.p.x,y:this.p.y,map:{width:W,height:H},camera:this.bounds(),encounter:this.encounter(),visibleEnemies:this.visibleEnemies(),enemies:this.enemies.length,crystals:this.crystals.length,pools:this.pools.length,stats:{...this.stats},skills:this.skills.map(s=>({id:s.id,cd:s.cd,auto:s.auto})),build:{...this.build}};}
+ snapshot(){return {pace:this.pace,trial:this.trial?{id:this.trial.id,chapter:this.trial.index,biome:this.biome,...trials().status(this)}:null,spells:this.spells?{ids:this.spells.ids.slice(),awakened:this.spells.ids.filter(id=>spells().awakened(this,id)),stats:JSON.parse(JSON.stringify(this.spells.stats))}:null,state:this.state,time:+this.time.toFixed(2),hp:+this.p.hp.toFixed(2),energy:+this.p.energy.toFixed(2),level:this.p.level,x:this.p.x,y:this.p.y,map:{width:W,height:H},camera:this.bounds(),encounter:this.encounter(),visibleEnemies:this.visibleEnemies(),enemies:this.enemies.length,crystals:this.crystals.length,pools:this.pools.length,stats:{...this.stats},skills:this.skills.map(s=>({id:s.id,cd:s.cd,auto:s.auto})),build:{...this.build}};}
 }
 return {Game,upgrades,tempos,W,H,VIEW_W,VIEW_H,clamp,dist,sonic};
 });

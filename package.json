@@ -1,11 +1,11 @@
 {
   "name": "serpent-survivor",
-  "version": "2.1.0",
+  "version": "2.5.0",
   "private": true,
   "scripts": {
     "start": "node server.cjs",
-    "check": "node --check engine.js && node --check audio.js && node --check renderer.js && node --check game.js && node --check server.cjs",
-    "test": "node tests/combat.cjs && node tests/assets.cjs",
-    "test:browser": "node tests/browser.cjs"
+    "check": "node --check engine.js && node --check audio.js && node --check renderer.js && node --check game.js && node --check server.cjs && node --check loadout.js && node --check spells.js && node --check spell-art.js && node --check battle-fx.js",
+    "test": "node tests/combat.cjs && node tests/assets.cjs && node tests/spells.cjs",
+    "test:browser": "node tests/browser.cjs && node tests/loadout.cjs"
   }
 }

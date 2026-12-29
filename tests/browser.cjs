@@ -50,11 +50,11 @@ async function guide(page,from) {
  await page.locator('#help').click();
  const guide=await snapshot(page);
  assert.equal(guide.panel,'help');
- assert.equal(await page.locator('[data-guide-skill]').count(),4);
- assert.equal(await page.locator('[data-guide-upgrade]').count(),18);
+ assert.equal(await page.locator('[data-guide-skill]').count(),16);
+ assert.equal(await page.locator('[data-guide-upgrade]').count(),42);
  assert.equal(await page.locator('.beast').count(),3);
  assert(await page.evaluate(()=>{
-   const art=Array.from(document.querySelectorAll('[data-guide-upgrade] .glyph'));
+   const art=Array.from(document.querySelectorAll('[data-guide-upgrade] .glyph:not(.rune)'));
    const frames=art.map(el=>getComputedStyle(el).backgroundPosition);
    const sheet=document.body.classList.contains('vector')?'glyphs.svg':'relics.webp';
    return new Set(frames).size===18&&art.every(el=>getComputedStyle(el).backgroundImage.includes(sheet));
@@ -62,7 +62,7 @@ async function guide(page,from) {
  assert(await page.evaluate(()=>Serpent.upgrades.every(u=>
   document.querySelector('[data-guide-upgrade="'+u.id+'"]').textContent.includes(u.description)
   &&document.querySelector('[data-guide-upgrade="'+u.id+'"]').textContent.includes('/ '+u.max+' 层'))));
- for(const target of ['traits','brood','arts']){
+ for(const target of ['runes','traits','brood','arts']){
   await page.locator('[data-jump="'+target+'"]').click();await tick(page);
   assert(await page.evaluate(id=>{
     const r=document.getElementById(id).getBoundingClientRect();
@@ -129,6 +129,8 @@ async function offline(browser){
  await shot(page,'01-title');
  assert.equal(await page.locator('[data-pace="rush"]').getAttribute('aria-pressed'),'true');
  await page.click('[data-pace="classic"]');
+ await page.evaluate(()=>localStorage.setItem('serpent-arts-v1','[]'));
+ await page.reload();await page.locator('#begin:enabled').waitFor();
  await guide(page,'title');
  await page.click('#begin');await page.waitForFunction(()=>serpentDemo.snapshot().time>.2);
  const a=await snapshot(page);

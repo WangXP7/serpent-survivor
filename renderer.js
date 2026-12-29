@@ -157,11 +157,16 @@
       atmosphere(7,W*.505,H*.32,68+40*pulse,68+40*pulse,.31+.32*pulse);
     }
   }
-  function drawArena(t,bounds,phase) {
+  function layer(draw,game,tools){
+    if(!draw)return;
+    ctx.save();draw(ctx,game,view,options,tools);ctx.restore();
+  }
+  function drawArena(t,bounds,phase,game) {
     const {x,y,width,height} = bounds;
     const floor=cache.ruins,rx=floor.width/W,ry=floor.height/H;
     ctx.drawImage(floor,x*rx,y*ry,width*rx,height*ry,x,y,width,height);
     groundLighting(t,phase,bounds);
+    if(game.biome)layer(window.SerpentBattleFX?.terrain,game);
     for (const [x,y] of pillars) {
       if(!visible(x,y,210))continue;
       const flicker=options.reduced?0:Math.sin(7*t+x)*.04+Math.cos(t*11+y)*.06;
@@ -182,7 +187,7 @@
         stamp('wisp', x+Math.sin(i*9+y+t*4)*18,y-78-rise*89,9,17,1-rise);
       }
     }
-    if(!options.reduced)for(let i=0;i<135;i++){
+    if(!options.reduced)for(let i=0;i<(game.biome?28:135);i++){
       let x=(i*173+45*Math.sin(t*.23+i))%W,y=(i*97-t*(7+i%9)+H*50)%H;
       if(visible(x,y,10))stamp(i%7?'wisp':'shine',x,y,6+i%6,9+i%7,.36+Math.sin(t*1.9+i)*.25);
     }
@@ -311,7 +316,7 @@
   }
 
   function effect(f,lite,slashes){
-    const k=1-f.life/f.total,fade=1-k, x=f.x,y=f.y;
+    const k=1-f.life/f.total,fade=1-k, x=f.x,y=f.y,rich=window.SerpentBattleFX&&!options.reduced;
     let d=f.r||122;
     if(f.type!=='sonic'&&!visible(x,y,d*1.2+40))return;
     switch(f.type) {
@@ -319,7 +324,7 @@
         const idx=Serpent.clamp(Math.round((f.arc-1.2*Math.PI)/.35),0,9);
         const radius=f.r*(.95+.17*Math.min(1,k*2));
         ctx.save();ctx.translate(x,y);ctx.rotate(f.angle);
-        ctx.globalAlpha=Math.min(1,fade*1.7)*(lite?.75:.97)/Math.sqrt(slashes);
+        ctx.globalAlpha=Math.min(1,fade*1.7)*(rich?.68:1)*(lite?.75:.97)/Math.sqrt(slashes);
         ctx.drawImage(cache.sweeps,idx%5*400,Math.floor(idx/5)*400,400,400,-radius,-radius,radius*2,radius*2);
         if(!options.reduced&&f.primary){
           // The physical tail stays attached even as the upgraded energy arc grows.
@@ -334,11 +339,11 @@
       case 'curse':
       case 'summon':
         d=d*2.09*(1-.72*fade**4);
-        stamp(f.type,x,y,d,d,Math.min(.94,fade*1.7),k*.48);break;
+        stamp(f.type,x,y,d,d,Math.min(.94,fade*1.7)*(rich?.75:1),k*.48);break;
       case 'blast':
       case 'splash':
         d=d*2.1*(1-.69*fade**3);
-        stamp(f.type,x,y,d,d,Math.min(.92,fade*1.54),k*.42);break;
+        stamp(f.type,x,y,d,d,Math.min(.92,fade*1.54)*(rich?.65:1),k*.42);break;
       case 'sonic':
         ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(f.dy,f.dx));
         ctx.globalAlpha=fade;
@@ -351,7 +356,7 @@
   const ease=k=>1-(1-k)*(1-k);
   // Reserve space for the knight and for higher priority hits in crowded fights.
   const labelCells=new Set();
-  const ink={poison:'#daff85',blast:'#ffbaff',legion:'#ffd678',tail:'#fff2bc',hurt:'#ff8869'};
+  const ink={...Object.fromEntries((window.SerpentSpells?.list||[]).map(s=>[s.id,s.color])),heal:'#8effbb',trial:'#ffdc8e',poison:'#daff85',blast:'#ffbaff',legion:'#ffd678',tail:'#fff2bc',hurt:'#ff8869'};
   function numbers(p){
     if(!options.numbers)return;
     const labels=state.numbers,scale=view.s/Math.max(1,view.s/.75);
@@ -389,15 +394,22 @@
     if(k||v.dx||v.dy){ctx.fillStyle='#061720';ctx.fillRect(0,0,v.w,v.h);}
     ctx.save();ctx.translate(v.dx+ax,v.dy+ay);ctx.scale(v.s,v.s);ctx.translate(-v.x,-v.y);
     if(v.dx||v.dy){ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();}
-    drawArena(t,b,game.phase);
+    drawArena(t,b,game.phase,game);
     seen.length=0;
     for(const e of game.enemies)if(visible(e.x,e.y,e.type==='elite'?145:87))seen.push(e);
     seen.sort((a,b)=>a.y-b.y);
     const lite=seen.length>275;
     groundEffects(game,t);fissures(game);
+    layer(window.SerpentBattleFX?.ground,game);
+    if(game.trial)layer(window.SerpentTrialArt?.ground,game);
+    if(game.spells)layer(window.SerpentSpellArt?.ground,game);
     for(const e of game.enemies)if(e.attack)drawWarning(e);
     for(const e of seen)if(e.type!=='elite')enemy(e,t,lite);
-    for(const e of seen)if(e.type==='elite')enemy(e,t,lite);
+    for(const e of seen)if(e.type==='elite'){
+      if(e.giant){ctx.save();ctx.translate(e.x,e.y);ctx.scale(1.48,1.48);ctx.translate(-e.x,-e.y);}
+      enemy(e,t,lite);
+      if(e.giant)ctx.restore();
+    }
     missiles(game,t);
     let decorated=0,slashes=0;
     for(const f of game.effects)if(f.type==='slash')slashes++;
@@ -405,6 +417,9 @@
       if(f.type==='death'&&++decorated>42)continue;
       effect(f,lite,slashes);
     }
+    layer(window.SerpentBattleFX?.front,game);
+    if(game.spells)layer(window.SerpentSpellArt?.front,game);
+    if(game.trial)layer(window.SerpentTrialArt?.front,game,{hero,enemy,stamp});
     for(const e of game.enemies)if(e.attack)warningEdge(e.attack,p,seen.length>155);
     // Foreground layer protects the player's silhouette in dense waves.
     const index=state.attack>0?Math.floor((.33-state.attack)*8/.33)%8:Math.floor(t*(state.walking?12:6))%8;

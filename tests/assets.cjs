@@ -21,7 +21,7 @@ const relics=JSON.parse(source.match(/const relicNames=(\[.+?\]);/)[1]);
 assert.deepEqual(relics,upgrades.map(u=>u.id),'Painted upgrade sheet indices are out of sync');
 const fx=read('assets/art/effects.svg');
 assert.deepEqual([...fx.matchAll(/<!-- (\w+) -->/g)].map(m=>m[1]),JSON.parse(read('renderer.js').match(/const FX=(\[.+?\]);/)[1]));
-const paintings = ['eclipse','temple','warden','brazier','sentinel','brood','arts','fallen','sunrise','relics'];
+const paintings = ['eclipse','temple','warden','brazier','runes','sentinel','brood','arts','fallen','sunrise','relics'];
 for(const name of paintings){
   const bytes=fs.readFileSync(path.resolve(__dirname,'../assets/paint/'+name+'.webp'));
   assert.equal(bytes.toString('ascii',8,12),'WEBP',name);
@@ -33,9 +33,13 @@ assert(length>1000000);
 const packed=JSON.parse(read('assets/music/foley.js').split('window.SerpentFoley=')[1].trim().slice(0,-1));
 assert.equal(Object.keys(packed.cues).length,8);
 assert(Buffer.from(packed.mp3,'base64').length>90000);
-const refs=[...['index.html','style.css','audio.js','game.js'].map(read).join('\n').matchAll(/assets\/(?:music|art|paint)\/[\w-]+\.(?:mp3|svg|js|webp)/g)].map(m=>m[0]);
+const magic=JSON.parse(read('assets/music/spell-foley.js').split('window.SerpentSpellFoley=')[1].trim().slice(0,-1));
+assert.equal(Object.keys(magic.cues).length,16);
+for(const a of require('../spells.js').list)assert(magic.cues[a.id]);
+assert(Buffer.from(magic.mp3,'base64').length>200000);
+const refs=[...['index.html','style.css','audio.js','game.js','loadout.js','arsenal.css'].map(read).join('\n').matchAll(/assets\/(?:music|art|paint)\/[\w-]+\.(?:mp3|svg|js|webp)/g)].map(m=>m[0]);
 for(const f of new Set(refs))assert(fs.existsSync(path.resolve(__dirname,'..',f)),f+' missing');
-console.log('PASS',files.length,'份 SVG 图稿、贴图索引、技能与强化图标、配乐和 8 个音效');
+console.log('PASS',files.length,'份 SVG 图稿、贴图索引、技能与强化图标、配乐和 24 个音效');
 httpServer.listen(0,'127.0.0.1',async()=>{
   try{
     const base='http://127.0.0.1:'+httpServer.address().port+'/';

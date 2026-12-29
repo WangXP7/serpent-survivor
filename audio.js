@@ -2,7 +2,12 @@
 /* Music is streamed independently so that the whole 10 minute score never
    needs to be decoded into RAM. The effect bank works without fetch on file:. */
 (() => {
- const cues = window.SerpentFoley;
+ const cues = window.SerpentFoley,extra=window.SerpentSpellFoley;
+ let second=null,decoding=false,lastEvent='',voicesStarted=0,pendingClick=null;
+ function firstClick(){
+   if(!pendingClick||performance.now()-pendingClick.time>600||!context||context.state!=='running')return;
+   const now=pendingClick;pendingClick=null;play(now.kind);
+ }
  const track = new Audio();
  track.preload = 'none';
  track.src = 'assets/music/sanctum.mp3';
@@ -38,7 +43,7 @@
      if(!context) {
        const Context = window.AudioContext || window.webkitAudioContext;
        if(!Context) return;
-       context = new Context();
+       context = new Context();context.addEventListener("statechange",firstClick);
        compressor = context.createDynamicsCompressor();
        compressor.threshold.value = -10;
        compressor.knee.value = 6;
@@ -60,10 +65,15 @@
        }
      }
      if(context.state==='suspended'||context.state==='interrupted') context.resume().catch(()=>{});
+     if(extra&&!second&&!decoding){
+       decoding=true;
+       const bytes=Uint8Array.from(atob(extra.mp3),c=>c.charCodeAt(0));
+       context.decodeAudioData(bytes.buffer).then(clip=>{second=clip;decoding=false;firstClick();},()=>{decoding=false;});
+     }
      if(cues&&!loading&&!bank) {
        loading = true;
        const bytes = Uint8Array.from(atob(cues.mp3),ch=>ch.charCodeAt(0));
-       context.decodeAudioData(bytes.buffer).then(buffer=>{bank=buffer;loading=false;},()=>{loading=false;});
+       context.decodeAudioData(bytes.buffer).then(buffer=>{bank=buffer;loading=false;firstClick();},()=>{loading=false;});
      }
    } catch { /* Music still has a native output on older browsers. */ }
  }
@@ -74,17 +84,28 @@
    blast:['blast',.35,.94,.16], pickup:['pickup',.18,1.2,.12], level:['level',.68,1,.25],
    warning:['curse',.41,.68,.42], choose:['pickup',.45,.88,.07], click:['splash',.19,1.71,.08],
    sonic:['tail',.21,.82,.2], win:['level',.56,.74,.7], dead:['curse',.32,.55,.7],
-   alert:['pickup',.28,.64,.34]
+   alert:['pickup',.28,.64,.34],
+   bolt:['bolt',.48,.96,.28],orbit:['orbit',.14,1.13,.65],meteor:['meteor',.29,.91,.54],
+   frost:['frost',.38,1.04,.25],gravity:['gravity',.39,.75,.54],lotus:['lotus',.25,.93,.54],
+   archers:['archers',.21,1.05,.6],gale:['gale',.44,.90,.55],siphon:['siphon',.3,.89,.55],
+   ward:['ward',.29,.77,.51],lance:['lance',.27,1.22,.51],stasis:['stasis',.4,.65,.45],
+   select:['select',.44,.92,.07],awaken:['awaken',.56,.89,.4],drum:['drum',.6,.84,.54],beast:['beast',.22,.68,.95]
  };
  function play(kind) {
    const sound=voices[kind];
-   if(!bank||!sound||!preferences.effects||document.hidden||context?.state!=='running') return;
+   if(!sound||!preferences.effects||document.hidden)return;
+   if(['click','select','choose'].includes(kind)&&(context?.state!=='running'||!(extra?.cues[sound[0]]?second:bank))){
+     pendingClick={kind,time:performance.now()};return;
+   }
+   if(context?.state!=='running')return;
    const [name,level,pitch,cooldown]=sound,now=context.currentTime;
    if((listeners.get(kind)??-10)+cooldown>now)return;
    listeners.set(kind,now);
-   const [offset,duration]=cues.cues[name];
+   const useExtra=!!extra?.cues[name];
+   const clip=useExtra?second:bank;if(!clip)return;
+   const [offset,duration]=(useExtra?extra:cues).cues[name];
    const source=context.createBufferSource(),gain=context.createGain();
-   source.buffer=bank;
+   source.buffer=clip;voicesStarted++;lastEvent=kind;
    source.playbackRate.value=pitch*(.97+Math.random()*.06);
    gain.gain.value=level;
    source.connect(gain);gain.connect(bus);
@@ -138,7 +159,7 @@
    }
  }
  function reset(){
-   startMixer();listeners.clear();mode='play';mutedTab=false;setTime(0);sync();
+   pendingClick=null;startMixer();listeners.clear();mode='play';mutedTab=false;setTime(0);sync();
  }
  function background(hidden){
    clearTimeout(fadeId);
@@ -157,5 +178,5 @@
  window.SerpentSound={preferences,startMixer,reset,change,background,follow,set,play,
    snapshot:()=>({mode,playing:!track.paused,time:Math.round(track.currentTime*100)/100,
      duration:track.duration||0,music:preferences.music,effects:preferences.effects,
-     effectsLoaded:!!bank,context:context?.state||'inactive',failure})};
+     effectsLoaded:!!bank,artsLoaded:!!second,lastEvent,voicesStarted,context:context?.state||'inactive',failure})};
 })();

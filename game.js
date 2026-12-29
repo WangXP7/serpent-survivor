@@ -5,6 +5,20 @@
   const all=selector=>[...document.querySelectorAll(selector)];
   const canvas=$('#game'), modal=$('#modal'), overlay=$('#overlay');
   const prefs=audio.preferences;
+  const book=SerpentLoadout,spells=SerpentSpells;
+  const allUpgrades=[...upgrades,...spells.upgrades];
+  let chosen=book.read(),lastRun=null;
+  function buildButton(){
+    $('#loadout').innerHTML='<span class="preset-icons">'+(chosen.length?chosen.map(id=>glyph(id)).join(''):glyph('tail'))+'</span><span>秘术搭配 <b>'+book.describe(chosen)+'</b></span>'+icon('cycle');
+  }
+  function customize(){
+    if(!loaded||view!=='title')return;
+    audio.startMixer();audio.play('select');
+    book.editor({glyph,icon,openModal,source:chosen,accept:'携带出战',
+      onCancel:()=>closeModal('title'),
+      onAccept:ids=>{chosen=ids;book.save(ids);buildButton();start();}
+    });
+  }
   const artNames=["tail","poison","curse","legion","fang","reach","double","haste","bottles","venom","pool","stacks","frail","blast","push","slow","energy","magnet","vital","speed","victory","skull","ember","sigil"];
   const relicNames=["fang","reach","double","haste","bottles","venom","pool","stacks","curse","frail","blast","push","slow","legion","energy","magnet","vital","speed"];
   const phases=['第一幕 · 孢子苏醒','第二幕 · 低语侵蚀','第三幕 · 菌潮汹涌','终幕 · 黑潮围城'];
@@ -20,6 +34,8 @@
   ];
   const icon=name=>'<svg class="ui" aria-hidden="true"><use href="#i-'+name+'"/></svg>';
   function glyph(name,trait=false) {
+    const talent=trait&&spells.upgrades.find(u=>u.id===name),rune=spells.list.findIndex(s=>s.id===(talent?talent.icon:name));
+    if(rune!==-1)return '<span aria-hidden="true" data-icon="'+name+'" class="glyph rune'+(talent?' path-'+name.at(-1):'')+'" style="--cx:'+rune%4*100/3+'%;--cy:'+Math.floor(rune/4)*50+'%"></span>';
     const id=artNames.indexOf(name),tile=trait?relicNames.indexOf(name):-1;
     const extra=tile<0?'':';--rx:'+tile%3*50+'%;--ry:'+Math.floor(tile/3)*20+'%';
     return '<span aria-hidden="true" class="glyph'+(tile<0?'':' relic')+'" data-icon="'+name+'" style="--x:'+id%5*25+'%;--y:'+Math.floor(id/5)*25+'%'+extra+'"></span>';
@@ -102,15 +118,17 @@
     $('#pace-tip').textContent={classic:'原版节奏 · 2 分钟迎战首波精英',rush:'加速移动 · 45 秒迎战首波精英',storm:'密集强敌 · 30 秒迎战首波精英'}[pace];
     try{localStorage.setItem('serpent-pace',pace);}catch{}
   }
-  for(const el of all('[data-pace]'))el.onclick=()=>{selectPace(el.dataset.pace);audio.startMixer();audio.play('click');};
+  for(const el of all('[data-pace]'))el.onclick=()=>{selectPace(el.dataset.pace);audio.startMixer();audio.play('select');};
   selectPace(pace);
-  function start(){
+  function start(options){
     if(!loaded)return;
+    const config=options&&!(options instanceof Event)?options:{spells:chosen,pace};
+    lastRun={...config,spells:[...(config.spells||[])]};
     clearTimeout(noticeTimer);$('#notice').classList.remove('visible');
     saveBest();audio.reset();
     game=new Game();
     document.body.dataset.screen='game';
-    art.resize(game);game.start({pace});
+    art.resize(game);game.start(lastRun);SerpentBattleFX.reset(game);
     $('#stage-label').textContent='余烬圣所 · '+game.tempo.name;
     $('.run-status p').textContent=game.tempo.spawn?'留意地面的孢子裂痕':'在菌潮中生存十分钟';
     closeModal('battle');returnView=null;
@@ -118,12 +136,15 @@
     prev=performance.now();
   }
   function skillbar(){
+    const expanded=game.skills.length>4;
+    document.body.classList.toggle('expanded',expanded);
+    $('#skills').style.setProperty('--slots',game.skills.length);
     $('#skills').innerHTML=game.skills.map((s,i)=>`
-      <div class="skill" data-skill="${s.id}">
-        <button class="skill-trigger" title="${s.name} · ${skills[i][1]}" ${i===0?'disabled':''}>
+      <div class="skill" data-skill="${s.id}" ${i>3?'style="--tint:'+book.names[s.id].color+'"':''}>
+        <button class="skill-trigger" title="${s.name} · ${skills[i]?.[1]||book.names[s.id].desc}" ${i===0?'disabled':''}>
           ${i?'<kbd>'+s.key+'</kbd>':''}${glyph(s.id)}<i class="cool-mask"></i><span class="cd-text"></span>
         </button>
-        <div class="skill-copy"><b>${s.name}</b><button class="auto-btn"${i?'':' disabled'}></button></div>
+        <div class="skill-copy"><b>${s.name.length<4?s.name:s.name.slice(0,2)+'<span class="cut">'+s.name.slice(2)+'</span>'}</b><button class="auto-btn"${i?'':' disabled'}></button></div>
       </div>`).join('');
     for(const s of game.skills){
       const el=$('[data-skill="'+s.id+'"]');
@@ -144,17 +165,24 @@
   function cast(id) {
     if(game.state!=='playing'||view!=='battle')return;
     const s=game.skills.find(item=>item.id===id);
+    if(!s)return;
     if(!game.cast(id)){
       if(s.cd>0)note(s.name+'冷却中 · '+s.cd.toFixed(1)+' 秒',1000);
       else if(id==='legion')note('召集还需 '+Math.ceil(game.p.energyCost-game.p.energy)+' 点能量');
+      else if(game.spells?.actors.some(a=>a.id===id&&!a.dead))note(s.name+'仍在持续');
       else note('附近没有可攻击的敌人');
     }
     events();refresh();
   }
   function buildList(){
+    for(const id of game.spells?.ids||[]){
+      const slot=slots[id],awake=spells.awakened(game,id);
+      slot.el.classList.toggle('awake',awake);
+      slot.cast.title=book.names[id].name+' · '+book.names[id].desc+(awake?' 已觉醒 · '+book.names[id].awaken.split('，').slice(1).join('，'):'');
+    }
     const list=Object.entries(game.build);
     $('#build-list').innerHTML=list.map(([id,n])=>{
-      const u=upgrades.find(u=>u.id===id);
+      const u=allUpgrades.find(u=>u.id===id);
       return '<div class="build-item" title="'+u.description+'">'+glyph(id,true)+'<b>'+u.name+'</b><span>×'+n+'</span></div>';
     }).join('')||'<p class="empty">拾取蓝色结晶<br>升级后选择强化</p>';
     $('#upgrade-count').textContent=String(list.reduce((total,entry)=>total+entry[1],0)).padStart(2,'0');
@@ -236,9 +264,10 @@
       <p>选择一项强化 <small>／ 战斗已暂停，升级恢复 9 点生命</small></p>
       <div class="upgrade-choices">${game.choices.map((u,i)=>{
         const group=groups.findIndex(a=>a.includes(u.id)),rank=game.build[u.id]||0;
-        return `<button class="upgrade-choice" style="--tint:${tint[group]}" data-choice="${i}">
-           ${glyph(u.id,true)}<span class="category">${prefix[group]}强化</span>
-           <b>${u.name}</b><p>${u.description}</p>
+        const extra=book.names[u.icon],awakens=extra&&rank===1&&!spells.awakened(game,u.icon);
+        return `<button class="upgrade-choice ${awakens?'awaken-choice':''}" style="--tint:${extra?.color||tint[group]}" data-choice="${i}">
+           ${glyph(u.id,true)}<span class="category">${extra?.name||prefix[group]}强化</span>
+           <b>${u.name}</b><p>${extra?'<span class="for-art">'+extra.name+' · </span>':''}${u.description}${awakens?'<span class="awake-tip">觉醒 · '+extra.awaken.slice(extra.awaken.indexOf('，')+1)+'</span>':''}</p>
            <small><kbd>${i+1}</kbd>${rank?'第 '+(rank+1)+' 层':'新获得'} · 上限 ${u.max} 层</small>
          </button>`;
       }).join('')}</div>`);
@@ -268,7 +297,7 @@
       <div class="modal-actions"><button class="primary" id="restart">再次进入圣所</button>
       <button class="secondary" id="home">返回主界面</button></div></div>`);
     modal.classList.add('results');
-    $('#restart').onclick=start;$('#home').onclick=title;
+    $('#restart').onclick=()=>start(lastRun);$('#home').onclick=title;
   }
   function resume(){
     if(view!=='pause')return;
@@ -289,7 +318,7 @@
       <div class="mini-actions"><button class="plain" id="pausehelp">${icon('book')}图鉴</button>
       <button class="plain" id="pauseaudio">${icon('music')}设置</button>
       <button class="plain" id="home">返回主界面</button></div>`);
-    $('#resume').onclick=resume;$('#again').onclick=start;
+    $('#resume').onclick=resume;$('#again').onclick=()=>start(lastRun);
     $('#pausehelp').onclick=guide;$('#pauseaudio').onclick=preferences;$('#home').onclick=title;
   }
   function enterPanel(){
@@ -316,17 +345,21 @@
      ${closeButton}<div class="help-header"><div class="subtitle">FIELD GUIDE</div>
        <h2 id="dialog-title">技能与强化图鉴</h2>
        <p>WASD、方向键或拖动战场移动。靠近结晶自动拾取，升级时按 1 / 2 / 3 选择强化。</p>
-       <div class="guide-nav"><button data-jump="arts" data-first>四大技能</button><button data-jump="traits">强化 · ${upgrades.length}</button><button data-jump="brood">菌怪图鉴</button></div>
+       <div class="guide-nav"><button data-jump="arts" data-first>基础四技</button><button data-jump="runes">秘术 · 12</button><button data-jump="traits">强化 · ${allUpgrades.length}</button><button data-jump="brood">菌怪图鉴</button></div>
      </div>
      <div class="help-content" tabindex="0">
-       <h3 id="arts">四大技能</h3>
+       <h3 id="arts">四大基础技能</h3>
        <div class="help-skill-grid">${skills.map(([name,text,note],i)=>`
          <article class="help-entry" data-guide-skill>${glyph(game.skills[i].id)}
           <h4>${name}</h4><p>${text}</p><small>${note}</small></article>`).join('')}</div>
-       <h3 id="traits">全部强化 · ${upgrades.length} 项</h3>
-       <div class="help-upgrade-grid">${upgrades.map(u=>`
+       <h3 id="runes">秘术 · 任选三种</h3>
+       <p class="tempo-guide">战前搭配至多三种秘术，按 3、4、5 手动施放。每种秘术有两条强化路线，其中任一条达到 2 层即可觉醒。下列为经典节奏下的基础冷却。</p>
+       <div class="help-skill-grid">${spells.list.map(s=>`<article class="help-entry" data-guide-skill>${glyph(s.id)}
+         <h4>${s.name}<em>${s.base} 秒</em></h4><p>${s.desc} ${s.synergy}</p><small>觉醒 · ${s.awaken.substr(s.awaken.indexOf('，')+1)}</small></article>`).join('')}</div>
+       <h3 id="traits">全部强化 · ${allUpgrades.length} 项</h3>
+       <div class="help-upgrade-grid">${allUpgrades.map(u=>`
          <article class="help-entry" data-guide-upgrade="${u.id}">${glyph(u.id,true)}
-          <h4>${u.name}</h4><p>${u.description}</p><small>本局 ${game.build[u.id]||0} / ${u.max} 层</small>
+          <h4>${u.name}${book.names[u.icon]?'<em>'+book.names[u.icon].name+'</em>':''}</h4><p>${u.description}</p><small>本局 ${game.build[u.id]||0} / ${u.max} 层</small>
          </article>`).join('')}</div>
        <h3 id="brood">菌怪图鉴</h3>
        <p class="tempo-guide">经典使用原版节奏。疾战和狂潮会加快移动、缩短冷却，并提前迎来精英。地面浮现环形裂痕时，菌怪即将钻出。每局都在第 9 分钟迎来黑潮，守到第 10 分钟获胜。</p>
@@ -344,7 +377,7 @@
       let current=0;
       const start=content.getBoundingClientRect().top,near=34*guideScale();
       nav.forEach((btn,i)=>{if($('#'+btn.dataset.jump).getBoundingClientRect().top<=start+near)current=i;});
-      if(content.scrollTop>1&&content.scrollTop+content.clientHeight>=content.scrollHeight-2)current=2;
+      if(content.scrollTop>1&&content.scrollTop+content.clientHeight>=content.scrollHeight-2)current=nav.length-1;
       nav.forEach((btn,i)=>btn.classList.toggle('active',current===i));
     };
     content.onscroll=active;active();
@@ -416,8 +449,9 @@
 
   function events(){
     for(const e of game.events){
-      art.feedback(e);
-      if(e.type==='banner')banner(e.text);
+      art.feedback(e);SerpentBattleFX.feedback(e,game);
+      if(e.type==='banner'){banner(e.text);if(e.text.includes('菌巢暴动'))audio.play('beast');}
+      if(e.type==='eliteDown')audio.play('drum');
       if(e.type==='sound')audio.play(e.kind);
       if(e.type==='pickup')audio.play('pickup');
       if(e.type==='upgrade')upgrade();
@@ -448,6 +482,10 @@
       if(view==='battle'&&k===' ')e.preventDefault();
       return;
     }
+    if(view==='forge'||view==='atlas'){
+      if(k==='escape'){e.preventDefault();$('#dismiss')?.click();}
+      return;
+    }
     if(view==='settings'||view==='help'){
       if(k==='escape'){e.preventDefault();back();}
       return;
@@ -468,9 +506,9 @@
     if(k==='?'||k==='h'){guide();return;}
     if(view!=='battle')return;
     if(movementKeys.includes(k)){e.preventDefault();used.add(k);return;}
-    if(k==='1'||k==='2'||k===' '){
+    if(['1','2','3','4','5',' '].includes(k)){
       e.preventDefault();audio.startMixer();
-      cast(k==='1'?'poison':k==='2'?'curse':'legion');
+      cast(k==='1'?'poison':k==='2'?'curse':k===' '?'legion':game.spells?.ids[Number(k)-3]);
     }
   });
   window.addEventListener('keyup',e=>used.delete(e.key.toLowerCase()));
@@ -555,7 +593,7 @@
         requestAnimationFrame(warm);
       });
       $('#banner').classList.remove('show');
-      loaded=true;begin.textContent='进入圣所';begin.onclick=start;begin.disabled=false;
+      loaded=true;begin.textContent='进入圣所';begin.onclick=()=>start();begin.disabled=false;$('#loadout').disabled=false;
       for(const item of all('[data-paint]'))item.disabled=false;
     } catch(err){
       document.body.classList.remove('primed');
@@ -565,5 +603,6 @@
     }
   }
   window.serpentDemo={snapshot:()=>({...game.snapshot(),panel:view,render:art.snapshot(),audio:audio.snapshot()})};
+  buildButton();$('#loadout').onclick=customize;
   soundIcon();records();fixLayout();load();requestAnimationFrame(loop);
 })();

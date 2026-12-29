@@ -1,0 +1,291 @@
+/* Loadout and extended battle controls */
+.glyph.rune{background-image:url('assets/paint/runes.webp');background-position:var(--cx) var(--cy);background-size:400% 300%}
+.vector .glyph.rune{background-image:url('assets/art/runes.svg')}
+.glyph.rune:is(.path-A,.path-B){position:relative}
+.glyph.rune:is(.path-A,.path-B):after{content:"";position:absolute;inset:62% -4% -4% 62%;background:url('assets/art/inlays.svg') no-repeat left center/200% 100%;filter:drop-shadow(0 1px 2px #000)}
+.glyph.rune.path-B:after{background-position:right center}
+.help-entry .glyph.rune:is(.path-A,.path-B){position:absolute}
+#loadout{display:flex;align-items:center;justify-content:center;gap:14px;background:linear-gradient(90deg,transparent,#152931e6 20% 80%,transparent);border-block:1px solid #bf996447;color:#fff3d1;min-height:48px;font:600 clamp(15px,1.1vw,19px) var(--serif);width:clamp(278px,min(24vw,42vh),405px);letter-spacing:.05em}
+#loadout b{color:#a4ead4;font-size:.88em;font-family:var(--sans);margin-left:4px;font-weight:400}
+#loadout .ui{width:18px;height:18px;color:#e6bc73}
+#loadout .preset-icons{display:flex;align-items:center;font-size:31px;gap:1px}
+#loadout:not(:disabled):hover{background-color:#31434375;border-color:#d4b369}
+#loadout .glyph{filter:drop-shadow(0 2px 2px #0008)}
+.forge-modal{width:min(1160px,100%);padding:clamp(20px,3.2vh,38px) clamp(18px,3.2vw,46px) 24px;background:linear-gradient(115deg,#081c24e3,#07151df9 65%,#15212afb),url('assets/paint/temple.webp') center/cover #081520;text-align:left}
+.forge-head{text-align:center;margin-bottom:clamp(11px,2vh,24px)}
+.forge-head h2{font-size:clamp(24px,2.2vw,33px);margin:3px auto}
+.forge-head p{color:#bfccbe}
+.forge-core{display:grid;grid-template-columns:minmax(0,1.56fr) minmax(320px,1fr);gap:clamp(14px,2vw,30px);align-items:stretch}
+.rune-book{display:flex;flex-direction:column;gap:14px}
+.presets{display:flex;gap:4px;border-bottom:1px solid #ae914d7d;overflow:auto;max-width:100%;scrollbar-width:thin}
+.recipe{white-space:nowrap;font-size:15px;letter-spacing:.04em;color:#e3d9bb;padding:10px 6px 11px;min-width:max-content;flex:1}
+.recipe[aria-pressed=true]{background:linear-gradient(0deg,#8f622d63,transparent);color:#ffdf9c;box-shadow:inset 0 -2px #e8b367}
+.recipe:hover{background-color:#d9b97010}
+.rune-shelf{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,1fr);gap:12px;flex:1}
+.rune-cell{position:relative;display:grid;justify-items:center;align-content:center;row-gap:5px;isolation:isolate;min-height:clamp(100px,13.8vh,139px);padding:8px 3px;border:1px solid #8aa79447;background:radial-gradient(ellipse at 50% 44%,color-mix(in srgb,var(--tint) 12%,#071820ed),#04101bc9 90%);box-shadow:inset 0 0 16px #0005}
+.rune-cell:before{position:absolute;content:"";inset:1px;border:16px solid transparent;border-image:url('assets/art/frame.svg') 45/13px;opacity:.4}
+.rune-cell b{color:#e5dfc9;font:600 clamp(15px,1.02vw,18px) var(--serif);letter-spacing:.04em}
+.rune-cell.equipped{border-color:#a18048;background:radial-gradient(ellipse at 50% 44%,color-mix(in srgb,var(--tint) 24%,#061820),#0a1924 87%)}
+.rune-cell.equipped b{color:#ffda91}
+.rune-cell em:not(:empty){position:absolute;top:5px;left:5px;color:#ffefc3;font:bold 13px/20px var(--sans);min-width:21px;height:21px;border:1px solid #d19b58;background:linear-gradient(145deg,#a75a32,#481b14);box-shadow:0 2px 3px #0009}
+.rune-cell .rune-frame{display:grid;place-items:center;position:relative;font-size:clamp(59px,min(6.2vw,9.5vh),95px);filter:drop-shadow(0 2px 4px #020b13)}
+.rune-cell:is(:hover,[aria-pressed=true]){outline:none;border-color:var(--tint);box-shadow:inset 0 0 22px color-mix(in srgb,var(--tint) 20%,transparent);transform:translateY(-1px)}
+.rune-cell:is(:hover,[aria-pressed=true]) .rune-frame:before{content:"";position:absolute;inset:-13%;background:url('assets/art/halo.svg') center/contain no-repeat;opacity:.48;z-index:-1}
+.rune-cell:is(:hover,[aria-pressed=true]) b{color:var(--tint)}
+.rune-cell:focus-visible{outline:2px solid var(--tint);outline-offset:1px}
+.rune-detail{isolation:isolate;display:flex;flex-direction:column;padding:clamp(16px,2.3vh,29px) clamp(18px,2vw,30px) 18px;align-items:center;position:relative;justify-content:space-between;background:radial-gradient(ellipse at 28% -16%,color-mix(in srgb,var(--tint) 24%,transparent),transparent 63%),#050e16b5;border:1px solid #b18a4e94;gap:12px}
+.rune-detail:before{content:"";position:absolute;inset:1px;border:21px solid transparent;border-image:url('assets/art/frame.svg') 45 /22px;z-index:-1}
+.rune-core{display:flex;gap:18px;align-items:center;width:100%;padding-bottom:13px;border-bottom:1px solid #ceae6347}
+.rune-core .glyph{font-size:clamp(65px,9vh,95px);filter:drop-shadow(0 0 11px color-mix(in srgb,var(--tint) 37%,transparent))}
+.rune-core h3{margin:0 0 7px;font:600 clamp(21px,1.65vw,28px)/1.2 var(--serif);letter-spacing:.1em;color:var(--tint)}
+.rune-core div span{font-size:14px;color:#c5d4c5}
+.rune-info{flex:1;width:100%;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.rune-info p{font-size:clamp(14px,1vw,16px);line-height:1.66;color:#e0e3d5;text-align:left}
+.rune-info p b{color:var(--tint);padding-right:.5em;font-weight:600}
+.rune-info p+p+p b,.rune-pair p b{color:#f1c982}
+.rune-pair{display:grid;gap:6px;border-top:1px solid #cea04c49;padding-top:12px;margin-top:2px}
+.rune-pair div{display:flex;align-items:center;gap:11px}
+.rune-pair .glyph{font-size:27px}
+.rune-pair div p{font-size:14px;line-height:1.55}
+#equip{width:212px;min-height:42px;font-size:16px;letter-spacing:.05em}
+.forge-foot{display:flex;align-items:center;gap:22px;margin-top:clamp(14px,2.2vh,26px);padding-top:clamp(10px,2vh,20px);border-top:1px solid var(--gold-line)}
+.rune-slots{display:flex;gap:11px}
+.rune-slots button{width:62px;height:62px;background:url('assets/art/slot.svg') center/contain no-repeat;font-size:44px;position:relative;display:grid;place-items:center}
+.rune-slots button span:not(.glyph){font-size:28px;color:#cfdacba6}
+.rune-slots kbd{position:absolute;top:-3px;left:-3px;background:#09161b;z-index:1;font-size:12px;border-color:#bb985e}
+.rune-slots button:disabled{opacity:.4}
+.rune-slots .slot-current{filter:drop-shadow(0 0 7px #e5b7648a)}
+.rune-slots .slot-current:after{content:"";position:absolute;width:7px;height:7px;transform:rotate(45deg);background:#ffe6a2;left:calc(50% - 4px);top:-4px}
+.rune-tip{display:grid;gap:5px}
+.rune-tip b{font:600 19px var(--serif);color:#efd09a}
+.rune-tip span{font-size:14px;color:#b2c5bd}
+.forge-foot .primary{margin-left:auto}
+.awaken-choice{border-color:#cfaf62;box-shadow:inset 0 0 40px #f6ad3822}
+.awake-tip{display:block;margin-top:7px;color:#ffdc89;font-size:14px}
+.for-art{display:none;color:var(--tint)}
+.help-entry h4 em{font:500 13px var(--sans);color:#a6cabc;letter-spacing:0}
+.help-content .help-entry small{font-size:14px}
+.skill.awake .skill-trigger:after{content:"";position:absolute;inset:-2px;background:url('assets/art/halo.svg') center/contain no-repeat;animation:seal-spin 16s linear infinite;pointer-events:none;opacity:.68}
+.skill.awake .skill-copy b{color:#ffda7d;text-shadow:0 0 5px #ad4e12}
+.skill.awake:before{content:"";position:absolute;top:0;left:2px;width:10px;height:10px;border:1px solid #ffeaa8;background-color:#ffb950;box-shadow:0 0 9px #ffb950;transform:rotate(45deg);z-index:3;pointer-events:none}
+@keyframes seal-spin{to{transform:rotate(360deg)}}
+.expanded .bottom{width:min(1090px,calc(100% - 305px));min-width:0;padding-inline:19px}
+.expanded .skills{display:flex;justify-content:space-evenly;gap:14px}
+.expanded .skill{gap:8px}
+.expanded .skill-copy b{font-size:15px}
+.expanded .skill-trigger{width:clamp(53px,3.65vw,62px);height:clamp(53px,3.65vw,62px)}
+.expanded .auto-btn{font-size:13px}
+@media (max-width:1520px){
+ .expanded .bottom{width:min(1025px,calc(100% - 310px));padding-inline:6px}
+ .expanded .skills{gap:6px}
+ .expanded .skill{gap:4px}
+ .expanded .auto-btn{padding-inline:4px}
+}
+@media (max-width:1400px){
+ .expanded .bottom{width:min(740px,calc(100% - 310px))}
+ .expanded .skill{flex-direction:column;gap:2px}
+ .expanded .skill-copy{gap:4px;align-items:center}
+ .expanded .skill-trigger{width:50px;height:50px}
+ .expanded .auto-btn{min-height:27px;padding:2px 8px}
+ .expanded .skill-copy b{font-size:15px}
+ .expanded .skills{display:grid;grid-template-columns:repeat(var(--slots),minmax(0,1fr))}
+}
+@media (max-width:1120px){
+ .expanded .bottom{width:min(690px,calc(100% - 214px))}
+ .expanded .map-box{bottom:calc(var(--bottom) + 204px)}
+ .forge-modal{padding:22px 23px 19px}
+ .forge-core{grid-template-columns:minmax(0,1.35fr) minmax(303px,1fr)}
+ .rune-detail{padding:15px 17px;gap:9px}
+ .rune-cell{min-height:92px}
+ .rune-cell b{font-size:15px}
+ .rune-cell .rune-frame{font-size:58px}
+ .rune-slots button{width:51px;height:51px;font-size:39px}
+ .rune-shelf{gap:8px}
+ .rune-info{gap:6px}
+ .forge-foot{gap:16px}
+ .rune-core .glyph{font-size:54px}
+ .rune-pair{padding-top:9px}
+ .rune-pair div p{font-size:13px}
+ .rune-core h3{font-size:21px}
+ .rune-core{padding-bottom:9px}
+ .rune-detail .secondary{min-height:39px;width:200px}
+ .recipe{font-size:14px}
+}
+@media(max-width:950px){
+ .expanded .bottom{width:min(696px,99%);padding-inline:10px}
+ .expanded .map-box{bottom:176px}
+ .rune-book{gap:8px}
+ .rune-cell b{font-size:14px}
+ .rune-core h3{font-size:20px}
+ .rune-core{gap:9px}
+ .forge-head p{font-size:14px}
+ .forge-foot .primary{width:185px;min-height:39px;font-size:16px}
+ .rune-tip span{font-size:13px}
+}
+@media(max-width:710px){
+ .expanded .bottom{width:100%;padding-inline:6px}
+ .expanded .map-box{bottom:calc(var(--bottom) + 148px)}
+ .expanded .skills{grid-template-columns:repeat(var(--slots),minmax(0,1fr));gap:2px}
+ .expanded .skill-copy{gap:2px}
+ .expanded .skill-copy b{font-size:13px}
+ .expanded .skill-trigger{width:min(12.5vw,49px);height:min(12.5vw,49px)}
+ .expanded .auto-btn{min-height:31px;min-width:min(12.6vw,55px);padding:1px 3px}
+ .expanded .auto-btn .ui{display:none}
+ .expanded .cd-text{font-size:14px}
+ .guide-nav{gap:4px}
+ .guide-nav button{font-size:13px;min-height:35px;padding:5px 7px;letter-spacing:0}
+ .forge-modal{padding:16px 16px 13px}
+ .forge-head{margin-bottom:7px}
+ .forge-head p{font-size:13px;line-height:1.6;text-wrap:balance}
+ .forge-head h2{font-size:22px}
+ .forge-head .subtitle{display:none}
+ .forge-core{display:flex;flex-direction:column;gap:10px}
+ .rune-book{gap:7px}
+ .rune-shelf{gap:5px}
+ .rune-cell,.rune-cell .rune-frame{min-height:0}
+ .rune-cell{padding:5px 1px 4px;row-gap:3px}
+ .rune-cell:before{border-image-width:9px}
+ .rune-cell b{font-size:14px}
+ .rune-cell .rune-frame{font-size:clamp(36px,min(11vw,5.35vh),55px)}
+ .rune-cell em:not(:empty){font-size:11px;line-height:15px;min-width:16px;height:16px;top:1px;left:1px}
+ .rune-detail{padding:12px 13px;gap:6px}
+ .rune-core .glyph{display:none}
+ .rune-info p{font-size:14px;line-height:1.52}
+ .rune-info{gap:4px}
+ .rune-detail .rune-core{border:none;padding-bottom:0}
+ .rune-core>div{display:flex;align-items:center;gap:10px}
+ .rune-core div span{font-size:13px}
+ .rune-core h3{margin:0;font-size:18px}
+ .rune-pair{gap:2px;padding-top:4px}
+ .rune-pair .glyph{font-size:20px}
+ .rune-pair div{gap:5px}
+ .rune-slots{gap:5px}
+ .rune-slots button{width:41px;height:41px;font-size:30px}
+ .rune-tip{display:none}
+ .forge-foot{position:sticky;bottom:-13px;background:linear-gradient(#07161fef,#07161f);justify-content:space-between;margin-top:8px;padding:10px 0 11px;gap:5px;z-index:1}
+ .forge-foot .primary{width:min(44vw,200px);font-size:16px;min-height:39px;letter-spacing:.03em}
+ #equip{width:179px;min-height:36px;font-size:15px}
+ .recipe{padding:6px 3px;font-size:13px}
+ #loadout{min-height:40px;gap:8px;width:min(90vw,300px);font-size:15px}
+ #loadout .preset-icons{font-size:24px}
+ .pace-block+.actions{gap:5px}
+ .title-inner .start-hint{font-size:13px;margin-top:5px}
+ .for-art{display:inline}
+}
+@media(max-width:462px){
+ .expanded .skill-copy b{font-size:13px;letter-spacing:0}
+ .expanded .skill-copy b .cut{display:none}
+ .expanded .auto-btn{font-size:13px}
+ .guide-nav button{padding:5px;font-size:13px}
+}
+@media(max-width:389px){
+ .forge-modal{padding:15px 11px 12px}
+ .forge-head h2{font-size:19px}
+ .forge-head p{font-size:13px}
+ .forge-modal .close{top:7px;right:9px;width:30px;height:30px}
+ .rune-cell b{font-size:13px;letter-spacing:0}
+ .rune-detail{padding:11px}
+ .rune-shelf{gap:4px}
+ .recipe{font-size:13px;padding-inline:4px}
+ .guide-nav{display:grid;grid-template-columns:1fr 1fr}
+ .guide-nav button{min-height:30px;padding:3px 4px}
+ .expanded .skill-trigger .glyph{inset:4px;width:calc(100% - 8px)}
+ .expanded .skill-copy b{font-size:13px}
+ .expanded .cd-text{font-size:13px}
+ .rune-slots button{width:38px;height:38px;font-size:26px}
+ .forge-foot .primary{width:136px;min-height:35px;font-size:15px}
+}
+@media(max-height:660px) and (min-width:711px){
+ .forge-head .subtitle,.forge-head p{display:none}
+ .forge-head h2{font-size:22px}
+ .forge-modal{padding:15px 21px 12px}
+ .forge-head{margin-bottom:6px}
+ .rune-detail{padding:12px 16px;gap:8px}
+ .rune-info p{line-height:1.45;font-size:14px}
+ .rune-info{gap:5px}
+ .rune-core{gap:10px;padding-bottom:3px}
+ .rune-core .glyph{font-size:42px}
+ .rune-core h3{font-size:19px;margin-bottom:2px}
+ .rune-cell{min-height:0}
+ .rune-cell .rune-frame{font-size:49px}
+ .rune-shelf{gap:6px}
+ .forge-foot{margin-top:8px;padding-top:9px}
+ .rune-tip{display:none}
+ .forge-foot .primary{width:180px;min-height:38px;font-size:16px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #loadout{min-height:31px;gap:5px;max-width:43vw;font-size:13px}
+ #loadout .preset-icons{font-size:19px}
+ #loadout .ui{width:14px}
+ .pace-block+.actions{gap:1px}
+ .expanded .bottom{width:min(685px,99%);padding:1px 10px 0}
+ .expanded .skills{gap:2px}
+ .expanded .skill{flex-direction:row;gap:3px;justify-content:center}
+ .expanded .skill-copy{gap:2px;align-items:center}
+ .expanded .skill-copy b{font-size:12px}
+ .expanded .skill-trigger{width:39px;height:39px}
+ .expanded .auto-btn{min-width:38px;min-height:24px;padding:1px 3px;font-size:12px}
+ .expanded .auto-btn .ui,.expanded .skill-trigger kbd{display:none}
+ .expanded .map-box{bottom:calc(var(--bottom) + 72px)}
+ .expanded .skill-copy b .cut{display:none}
+ .expanded .auto-btn{min-width:34px}
+ .forge-modal{width:100%;padding:12px 20px}
+ .forge-core{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,1fr);gap:12px}
+ .forge-head h2{font-size:19px}
+ .forge-head .subtitle,.forge-head p{display:none}
+ .rune-cell{padding:2px}
+ .rune-cell .rune-frame{font-size:34px}
+ .rune-cell b{font-size:12px}
+ .rune-book{gap:4px}
+ .recipe{padding:5px 3px;font-size:12px}
+ .rune-detail{gap:5px}
+ .rune-info p{font-size:13px}
+ .rune-core>div{display:flex;gap:8px;align-items:center}
+ .rune-core .glyph,.rune-pair .glyph{display:none}
+ .rune-core h3{font-size:16px;margin:0}
+ .rune-core div span{font-size:12px}
+ .rune-pair{gap:2px;padding-top:4px}
+ .rune-pair p{font-size:12px}
+ .forge-foot{position:sticky;bottom:-12px;margin:4px 0 0;padding:5px 8px;background:#07161ff2;z-index:2}
+ .rune-slots button{width:36px;height:36px;font-size:26px}
+ .forge-foot .primary,#equip{min-height:34px;width:158px;font-size:14px}
+ .rune-tip{display:none}
+ .guide-nav{display:flex}
+}
+@media(max-height:365px) and (orientation:landscape){.opening .overline{display:none}.opening h1{margin:0;width:36vh}.title-inner .pace-block{margin-top:2px}}
+@media (prefers-reduced-motion:reduce){.skill.awake .skill-trigger:after{animation:none}}
+@media(max-height:695px) and (orientation:portrait){
+ .title-inner .overline{display:none}
+ .title-inner h1{width:clamp(120px,24vh,180px)}
+ .title-inner h1 span{font-size:20px}
+ .title-inner .start-hint{display:none}
+ .opening{padding-bottom:max(42px,calc(var(--bottom) + 24px))}
+}
+@media(max-width:605px) and (orientation:landscape) and (max-height:520px){.expanded .skill{gap:0}.expanded .auto-btn{font-size:12px;min-width:31px;padding-inline:1px}.expanded .skill-trigger{width:36px;height:36px}}
+@media (min-width:711px) and (max-width:1370px) and (max-height:809px){
+ .forge-modal{max-height:calc(100dvh - 24px);padding-block:16px}
+ .forge-head{margin-bottom:7px}
+ .forge-foot{gap:14px;margin-top:11px;padding-top:13px}
+}
+@media(min-width:2280px) and (min-height:1220px){.expanded .bottom{width:1030px}}
+@media(max-width:720px){
+ .presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;overflow:visible}
+ .recipe{font-size:13px;min-width:0;white-space:normal;letter-spacing:0;padding:6px 1px}
+ .presets:has(button:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ .recipe:focus-visible{outline-offset:-2px}
+ .rune-book,.forge-core{min-width:0}
+}
+@media(max-height:625px) and (orientation:portrait){.forge-head p{display:none}.forge-modal .rune-pair{display:none}}
+@media(max-width:668px) and (orientation:landscape){
+ .recipes,.presets{display:flex;flex-wrap:wrap}
+ .presets .recipe{min-width:58px}
+ .rune-detail .rune-pair{display:none}
+ .rune-cell b{font-size:12px;letter-spacing:0}
+ .forge-modal{padding:11px 15px 9px}
+ .forge-modal .close{top:6px;right:16px;width:26px;height:26px}
+ .forge-modal .rune-info{gap:2px}
+ .forge-modal .rune-detail{padding-block:9px;gap:5px}
+ .forge-modal .rune-cell .rune-frame{font-size:27px}
+ .forge-foot{bottom:-9px}
+ .forge-head h2{font-size:17px}
+}
