@@ -207,6 +207,23 @@
       if(!lite&&!options.reduced&&big)stamp('shine',c.x-5,y-8,13,13,.55+.35*Math.cos(t*6));
     }
   }
+  function fissures(game){
+    if(!game.emergences.length)return;
+    ctx.save();
+    ctx.lineWidth=2;
+    for(const z of game.emergences){
+      if(!visible(z.x,z.y,50))continue;
+      const t=Math.max(0,1-z.left);
+      const size=44+13*t;
+      stamp('shade',z.x,z.y,size*1.6,size*.9,.78);
+      ctx.globalAlpha=options.reduced?.67:.58+.41*t;
+      ctx.strokeStyle=z.type==='ranged'?'#ee9de4':'#ffa458';
+      ctx.beginPath();ctx.ellipse(z.x,z.y,size*.5,size*.29,0,-Math.PI/2,-Math.PI/2+Math.PI*2*t);ctx.stroke();
+      stamp('heat',z.x,z.y-5,size*.88,size,.4+.5*t);
+      if(!options.reduced)stamp('shine',z.x-11,z.y-32*t,7,13,t);
+    }
+    ctx.restore();
+  }
   function drawWarning(e){
     const a=e.attack;
     if(!a)return;
@@ -377,7 +394,7 @@
     for(const e of game.enemies)if(visible(e.x,e.y,e.type==='elite'?145:87))seen.push(e);
     seen.sort((a,b)=>a.y-b.y);
     const lite=seen.length>275;
-    groundEffects(game,t);
+    groundEffects(game,t);fissures(game);
     for(const e of game.enemies)if(e.attack)drawWarning(e);
     for(const e of seen)if(e.type!=='elite')enemy(e,t,lite);
     for(const e of seen)if(e.type==='elite')enemy(e,t,lite);

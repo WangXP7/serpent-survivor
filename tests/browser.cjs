@@ -127,6 +127,8 @@ async function painted(page,enabled) {
 async function offline(browser){
  const page=await open(browser);
  await shot(page,'01-title');
+ assert.equal(await page.locator('[data-pace="rush"]').getAttribute('aria-pressed'),'true');
+ await page.click('[data-pace="classic"]');
  await guide(page,'title');
  await page.click('#begin');await page.waitForFunction(()=>serpentDemo.snapshot().time>.2);
  const a=await snapshot(page);

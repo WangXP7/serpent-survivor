@@ -628,3 +628,39 @@ body:not(.vector) .glyph.relic{background-image:url("assets/paint/relics.webp");
 }
 body:not([data-screen="ready"]) #title-screen *{animation-play-state:paused}
 body.still *,body.still *:before,body.still *:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}
+/* The tempo changes the arena, never the 10-minute clock or audio rate. */
+.pace-block{display:grid;justify-items:center;gap:8px;margin-top:clamp(12px,2.3vh,26px)}
+.pace-row{width:clamp(272px,min(24vw,42vh),405px);display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid #ba975995;border-bottom:1px solid #ba975995;background:linear-gradient(90deg,#0717208c,#091219f0,#07172098);padding-block:3px}
+.pace-row button{color:#d9cdb2;letter-spacing:.18em;padding-inline-start:.18em;font:600 clamp(15px,1.18vw,19px)/1.5 var(--serif);min-height:clamp(35px,4.2vh,46px);position:relative}
+.pace-row button+button{border-left:1px solid #a7875761}
+.pace-row [aria-pressed=true]{color:#ffe1a4;text-shadow:0 1px 4px #000;background:linear-gradient(0deg,#bc6a2d75,#7945203d);box-shadow:inset 0 -2px #efbc68}
+.pace-row [aria-pressed=true]:after{content:"";width:6px;height:6px;transform:rotate(45deg);background:#ffd685;box-shadow:0 0 8px #ffd685;position:absolute;bottom:-3px;left:calc(50% - 3px)}
+#pace-tip{font-size:clamp(14px,1vw,17px);color:#ebd6ae;line-height:1.6}
+.pace-block+.actions{margin-top:clamp(11px,2.1vh,23px);gap:8px}
+.title-inner .premise{margin-top:clamp(8px,1.75vh,20px)}
+.title-inner .start-hint{margin-top:clamp(8px,2vh,23px)}
+.help-content .tempo-guide{font-size:15px;text-align:left;line-height:1.75;color:#dcceb1;margin:0 0 15px}
+@media(max-aspect-ratio:6/5){
+ .pace-block{margin-top:1.6vh;gap:6px}
+ .pace-row{width:clamp(258px,35vh,330px)}
+ .pace-row button{min-height:35px}
+ .pace-block+.actions{margin-top:1.2vh;gap:3px}
+ .title-inner .start-hint{margin-top:1vh}
+ .title-inner .premise{display:none}
+ .opening{padding-bottom:max(6.75vh,calc(35px + var(--bottom)))}
+}
+@media(max-height:680px){
+ .title-inner .premise{display:none}
+ .pace-block{margin-top:9px;gap:4px}
+ .pace-row button{min-height:32px}
+ .pace-block+.actions{margin-top:8px;gap:0}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .pace-row{width:min(235px,40vw);padding:1px 0}
+ .pace-row button{min-height:29px;font-size:14px}
+ .pace-block{margin-top:5px}
+ .pace-block+.actions{margin-top:7px}
+ #pace-tip{display:none}
+ .opening{padding-bottom:16px}
+}
+@media(min-width:2280px) and (min-height:1220px){.pace-block{zoom:var(--ui)}}

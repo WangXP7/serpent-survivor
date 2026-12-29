@@ -94,13 +94,25 @@
     $('#banner').classList.remove('show');
     records();
   }
+  let pace='rush';
+  try{const id=localStorage.getItem('serpent-pace');if(Object.hasOwn(Serpent.tempos,id))pace=id;}catch{}
+  function selectPace(id){
+    pace=id;
+    for(const el of all('[data-pace]'))el.setAttribute('aria-pressed',String(el.dataset.pace===pace));
+    $('#pace-tip').textContent={classic:'原版节奏 · 2 分钟迎战首波精英',rush:'加速移动 · 45 秒迎战首波精英',storm:'密集强敌 · 30 秒迎战首波精英'}[pace];
+    try{localStorage.setItem('serpent-pace',pace);}catch{}
+  }
+  for(const el of all('[data-pace]'))el.onclick=()=>{selectPace(el.dataset.pace);audio.startMixer();audio.play('click');};
+  selectPace(pace);
   function start(){
     if(!loaded)return;
     clearTimeout(noticeTimer);$('#notice').classList.remove('visible');
     saveBest();audio.reset();
     game=new Game();
     document.body.dataset.screen='game';
-    art.resize(game);game.start();
+    art.resize(game);game.start({pace});
+    $('#stage-label').textContent='余烬圣所 · '+game.tempo.name;
+    $('.run-status p').textContent=game.tempo.spawn?'留意地面的孢子裂痕':'在菌潮中生存十分钟';
     closeModal('battle');returnView=null;
     art.reset();skillbar();buildList();records();fixLayout();refresh();events();art.draw(game,true);
     prev=performance.now();
@@ -188,7 +200,7 @@
     setText('#enemy-count','同屏 '+game.visibleEnemies());
     setText('#level','等级 '+p.level);
     const stored=p.xp>=p.nextXp;
-    setText('#xp-label',stored?'已满 · '+Math.max(1,Math.ceil(5-game.time+game.lastLevel))+' 秒':Math.floor(p.xp)+' / '+p.nextXp);
+    setText('#xp-label',stored?'已满 · '+Math.max(1,Math.ceil(game.tempo.delay-game.time+game.lastLevel))+' 秒':Math.floor(p.xp)+' / '+p.nextXp);
     setText('#side-level',String(p.level).padStart(2,'0'));
     setText('#combo-count',format(stats.combos));
     setText('#damage-count',format(stats.damage));
@@ -270,7 +282,7 @@
     openModal('pause',`
       <div class="subtitle">THE ASHEN SANCTUM</div>${glyph('sigil').replace('glyph','glyph emblem pause')}
       <h2 id="dialog-title">战斗暂停</h2>
-      <p>${phases[game.phase]} · 已生存 ${clock(game.time)}</p>
+      <p>${game.tempo.name} · ${phases[game.phase]} · 已生存 ${clock(game.time)}</p>
       <div class="divider"></div>
       <div class="modal-actions"><button id="resume" class="primary">继续战斗</button>
       <button id="again" class="secondary">重新开始</button></div>
@@ -317,10 +329,11 @@
           <h4>${u.name}</h4><p>${u.description}</p><small>本局 ${game.build[u.id]||0} / ${u.max} 层</small>
          </article>`).join('')}</div>
        <h3 id="brood">菌怪图鉴</h3>
+       <p class="tempo-guide">经典使用原版节奏。疾战和狂潮会加快移动、缩短冷却，并提前迎来精英。地面浮现环形裂痕时，菌怪即将钻出。每局都在第 9 分钟迎来黑潮，守到第 10 分钟获胜。</p>
        <div class="bestiary">${[
          ['赤伞爬行者','近战型。向你包围靠拢，接触造成伤害。留出转身空间，用尾击推开它们。'],
          ['紫喉鸣菌','远程型。粉紫预警带一旦出现，方向就会锁定。蓄力 1.35 秒后发射音波，横移脱离。'],
-         ['金冠菌王','精英型。第 2、4、6、8 分钟成群出现。击败一只恢复 14 点生命，掉落大型结晶。']
+         ['金冠菌王','精英型。经典每 2 分钟来袭。疾战从 45 秒起每 90 秒一波，狂潮从 30 秒起每 75 秒一波。击败一只恢复 14 点生命，掉落大型结晶。']
        ].map(([name,desc])=>`<article class="help-entry"><h4><span class="beast"></span>${name}</h4><p>${desc}</p></article>`).join('')}</div>
      </div>
      <div class="help-footer"><span>基础数值 · 点击技能旁的模式按钮切换自动与手动</span>

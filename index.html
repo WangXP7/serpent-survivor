@@ -7,7 +7,7 @@
 <meta name="description" content="化身蛇人鳞卫，在余烬圣所守住十分钟。原创暗黑奇幻俯视角生存游戏，支持键盘和触摸操作。">
 <title>蛇裔 · 余烬圣所 | Serpent Survivor</title>
 <link rel="icon" href="assets/art/crest.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2.0.0">
+<link rel="stylesheet" href="style.css?v=2.1.0">
 <link rel="preload" href="assets/paint/eclipse.webp" as="image" fetchpriority="high">
 </head>
 <body data-screen="ready">
@@ -101,6 +101,12 @@
    <div class="overline"><i></i><span>SERPENT  SURVIVOR</span><i></i></div>
    <h1><img src="assets/art/wordmark.svg" alt="蛇裔"><span>余烬圣所</span></h1>
    <p class="premise">菌潮将至，以毒与诅咒守住圣所。</p>
+   <div class="pace-block">
+    <div class="pace-row" role="group" aria-label="战斗节奏">
+     <button data-pace="classic">经典</button><button data-pace="rush" aria-pressed="true">疾战</button><button data-pace="storm">狂潮</button>
+    </div>
+    <span id="pace-tip">加速移动 · 45 秒迎战首波精英</span>
+   </div>
    <div class="actions">
     <button class="primary" id="begin" disabled>正在唤醒圣所…</button>
     <button class="plain" id="guide"><svg class="ui"><use href="#i-book"/></svg>技能与强化图鉴</button>
@@ -108,14 +114,14 @@
    <div class="start-hint"><span class="keyhint">WASD / 方向键移动</span><span class="touchhint">拖动战场移动</span><i></i>自动攻击<i></i>升级三选一</div>
   </div>
  </div>
- <div class="title-foot"><span id="title-record"></span><span>版本 2.0</span></div>
+ <div class="title-foot"><span id="title-record"></span><span>版本 2.1</span></div>
 </div>
 <div class="overlay hidden" id="overlay"><section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title"></section></div>
 <div id="notice" role="status" aria-live="polite"></div>
 <noscript>请启用浏览器的 JavaScript 后进入游戏。</noscript>
-<script src="engine.js?v=2.0.0"></script>
-<script src="assets/music/foley.js?v=2.0.0"></script>
-<script src="audio.js?v=2.0.0"></script>
-<script src="renderer.js?v=2.0.0"></script>
-<script src="game.js?v=2.0.0"></script>
+<script src="engine.js?v=2.1.0"></script>
+<script src="assets/music/foley.js?v=2.1.0"></script>
+<script src="audio.js?v=2.1.0"></script>
+<script src="renderer.js?v=2.1.0"></script>
+<script src="game.js?v=2.1.0"></script>
 </body></html>
