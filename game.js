@@ -524,10 +524,13 @@
     if(portrait.getAttribute('src')!==url)portrait.src=url;
   }
   function songCaption(){
-    const e=$('.song-credit');if(e)e.textContent='原创配乐《'+audio.scores[audio.snapshot().score]+'》';
+    const e=$('.song-credit');if(!e)return;
+    const s=audio.snapshot();
+    const status=!s.music?'已静音':s.failure?'点曲名重试':s.loading?'缓冲中':'原创配乐';
+    e.textContent=status+'《'+audio.scores[s.score]+'》';
   }
   document.addEventListener('soundtrack-change',songCaption);
-  document.addEventListener('score-fallback',()=>note('当前曲目无法播放，已切换至《血誓与黎明》',3600));
+  document.addEventListener('score-fallback',()=>note('正在切换至《'+audio.scores[audio.snapshot().score]+'》',3000));
   function preferences(){
     if(!enterPanel())return;
     audio.startMixer();audio.change('preview',game.time);
@@ -703,7 +706,7 @@
     full.title=document.fullscreenElement?'退出全屏':'全屏';
     full.setAttribute('aria-label',full.title);fixLayout();
   });
-  document.addEventListener('music-failed',()=>note('配乐暂时无法播放，可在声音设置中恢复',3600));
+  document.addEventListener('music-failed',()=>note('配乐未加载，请在声音设置中重试',3600));
   $('.synergy-icons').innerHTML=glyph('poison')+' + '+glyph('curse')+' → '+glyph('blast',true);
   $('.fumes').innerHTML=Array.from({length:47},(_,i)=>'<i style="left:'+(i*67%103-6)+'%;--size:'+(3+i%6)+'px;--span:'+(9+i%12)+'s;--delay:-'+(i*6.19%16)+'s"></i>').join('');
   const observer=new ResizeObserver(fixLayout);observer.observe(canvas);

@@ -12,6 +12,7 @@
  track.preload = 'none';
  const scores={sanctum:'血誓与黎明',orbits:'霜星回响'};
  let score='sanctum',locationTheme='',retryTimer=0,retries=0,trackSerial=0,pendingPosition=0;
+ let progressTimer=0,progressFrom=0,usingFallback=false;
  track.src = 'assets/music/sanctum.mp3';
  let context, bank, bus, compressor, trackGain, loading = false, wanted = false;
  let mode = 'menu', resumeAt = 0, fadeId = 0, failure = false, mutedTab = false;
@@ -27,17 +28,43 @@
      if (typeof saved?.[k] === typeof v) preferences[k] = typeof v === 'boolean' ? saved[k] : Math.min(100,Math.max(0,saved[k]));
    }
  } catch {}
- const alertError = () => {
-   if(!failure) document.dispatchEvent(new CustomEvent('music-failed'));
-   failure = true;
- };
- function redirect(next,time=0){
-   clearTimeout(retryTimer);retryTimer=0;trackSerial++;
+ const announce=()=>document.dispatchEvent(new CustomEvent('soundtrack-change'));
+ function stopWatching(){
+   clearTimeout(progressTimer);progressTimer=0;
+   clearTimeout(retryTimer);retryTimer=0;
+ }
+ const playing=()=>wanted&&!failure&&!track.paused&&!track.ended&&!track.error&&!track.seeking&&track.readyState>=3;
+ function alertError(){
+   if(failure)return;
+   stopWatching();track.pause();failure=true;announce();
+   document.dispatchEvent(new CustomEvent('music-failed'));
+ }
+ // A pending range request can leave play() unresolved without an error.
+ // Measure the media clock, including while previewing music with the game paused.
+ function watchProgress(){
+   if(progressTimer||retryTimer||!wanted||failure||track.ended)return;
+   const serial=trackSerial;
+   progressFrom=track.currentTime;
+   progressTimer=setTimeout(()=>{
+     progressTimer=0;
+     if(!wanted||mutedTab||document.hidden||track.ended||failure||serial!==trackSerial)return;
+     if(track.currentTime-progressFrom<.05||track.readyState<2)recover();
+     else {if(playing())retries=0;watchProgress();}
+   },5000);
+ }
+ function seekTo(time){
+   const target=Math.min(track.duration||610,time);
+   // Exclude clock correction and save restoration from decoded playback.
+   if(progressTimer)progressFrom+=target-track.currentTime;
+   track.currentTime=target;
+ }
+ function redirect(next,time=0,fallback=false){
+   stopWatching();trackSerial++;usingFallback=fallback;
    track.pause();score=next;
    track.src='assets/music/'+next+'.mp3';
    resumeAt=pendingPosition=Math.max(0,time);
    failure=false;retries=0;
-   document.dispatchEvent(new CustomEvent('soundtrack-change'));
+   announce();
  }
  function resolveScore(){
    return preferences.scoreMode==='auto'?(['stars','ice','storm'].includes(locationTheme)?'orbits':'sanctum'):preferences.scoreMode;
@@ -45,28 +72,34 @@
  function route(theme,time=0){
    locationTheme=theme||'';
    const desired=resolveScore();
-   if(desired!==score)redirect(desired,time);
+   if(desired!==score||usingFallback||failure)redirect(desired,time);
  }
  function recover(){
-   if(!wanted||track.ended||failure||retryTimer)return;
-   const time=resumeAt||pendingPosition||track.currentTime||0;
+   if(!wanted||mutedTab||document.hidden||track.ended||failure||retryTimer)return;
+   clearTimeout(progressTimer);progressTimer=0;
+   const position=()=>mode==='play'?pendingPosition:resumeAt||track.currentTime||pendingPosition||0;
    if(retries<2){
      retries++;
      retryTimer=setTimeout(()=>{
        retryTimer=0;
-       if(!wanted)return;
-       trackSerial++;
-       track.load();resumeAt=time;sync();
+       if(!wanted||mutedTab||document.hidden||track.ended)return;
+       resumeAt=position();trackSerial++;
+       track.load();sync();
      },550*retries);
-   }else if(score==='orbits'){
-     redirect('sanctum',time);sync();
+   }else if(!usingFallback){
+     redirect(score==='orbits'?'sanctum':'orbits',position(),true);sync();
      document.dispatchEvent(new CustomEvent('score-fallback'));
    }else alertError();
  }
  track.addEventListener('error',recover);
- track.addEventListener('playing',()=>{failure=false;retries=0;clearTimeout(retryTimer);retryTimer=0;});
+ track.addEventListener('playing',()=>{
+   if(!playing())return;
+   clearTimeout(retryTimer);retryTimer=0;watchProgress();announce();
+ });
+ track.addEventListener('waiting',announce);
+ track.addEventListener('ended',()=>{stopWatching();announce();});
  track.addEventListener('loadedmetadata', () => {
-   if (resumeAt > 0) track.currentTime = Math.min(track.duration, resumeAt);
+   if (resumeAt > 0)seekTo(resumeAt);
    resumeAt = 0;
  });
  const master = () => Math.min(1, preferences.music / 100 * (mode==='preview'?.71:mode==='dead'?.35:1));
@@ -152,7 +185,7 @@
    clearTimeout(fadeId);
    wanted = !document.hidden && !mutedTab && preferences.music>0 && ['play','preview','won'].includes(mode);
    if(!wanted) {
-     clearTimeout(retryTimer);retryTimer=0;
+     stopWatching();
      if(mode==='dead'&&!track.paused&&!document.hidden&&preferences.music>0){
        const start=performance.now();
        const fade=()=>{
@@ -165,20 +198,21 @@
      return;
    }
    volume(master());
+   if(failure)return;
    if((track.paused||track.error) && !(mode==='won' && track.ended)) {
-     if(track.error&&!failure){recover();return;}
-     if(failure){track.load();resumeAt=pendingPosition;failure=false;retries=0;}
+     if(track.error){recover();return;}
      const serial=trackSerial;
      track.play()?.catch(err=>{
        if(!wanted||serial!==trackSerial||err.name==='AbortError')return;
        if(err.name==='NotAllowedError')alertError();else recover();
      });
    }
+   watchProgress();
  }
  function setTime(time) {
    pendingPosition=time;
    if(track.readyState>0) {
-     track.currentTime=Math.min(track.duration||610,time);
+     seekTo(time);
      resumeAt=0;
    } else resumeAt=time;
  }
@@ -193,38 +227,48 @@
  function set(k,value,time=0) {
    if(!(k in defaults))return;
    const prior=preferences[k];
-   if(k==='scoreMode'){if(!['auto','orbits','sanctum'].includes(value))return;preferences[k]=value;route(locationTheme,time);setTime(time);sync();}
+   if(k==='scoreMode'){
+     if(!['auto','orbits','sanctum'].includes(value))return;
+     preferences[k]=value;
+     if(playing()&&resolveScore()===score){usingFallback=false;retries=0;}
+     else redirect(resolveScore(),time);
+     setTime(time);sync();
+   }
    else if(k==='quality'){if(!['ultra','balanced','lite'].includes(value))return;preferences.quality=value;}
    else preferences[k]=typeof defaults[k]==='number'?Math.max(0,Math.min(100,Number(value)||0)):!!value;
    try{localStorage.setItem('serpent-audio-v2',JSON.stringify(preferences));}catch{}
    if(k==='effects'&&bus)bus.gain.setTargetAtTime(preferences.effects/100,context.currentTime,.02);
    if(k==='music'){
-     if(!prior&&value&&mode!=='menu')setTime(time);
-     sync();
+     if(!prior&&value&&mode!=='menu'){
+       if(failure)redirect(resolveScore(),time);
+       setTime(time);
+     }
+     sync();announce();
    }
  }
  function reset(theme,time=0){
    pendingClick=null;startMixer();listeners.clear();mode='play';mutedTab=false;
+   stopWatching();retries=0;
    route(theme,time);setTime(time);sync();
  }
  function background(hidden){
    clearTimeout(fadeId);
    mutedTab=hidden;
-   if(hidden){track.pause();if(context?.state==='running')context.suspend().catch(()=>{});}
+   if(hidden){wanted=false;stopWatching();track.pause();if(context?.state==='running')context.suspend().catch(()=>{});}
    else {if(mode!=='menu'&&context?.state==='suspended')context.resume().catch(()=>{});sync();}
  }
  // Correct a long decoding stall or a slow device without seeking on ordinary frames.
  let lastCheck=0;
  function follow(time){
    pendingPosition=time;
-   if(!wanted||mode!=='play'||performance.now()-lastCheck<3000||track.readyState<3)return;
+   if(!wanted||failure||retryTimer||mode!=='play'||performance.now()-lastCheck<3000||track.readyState<3)return;
    lastCheck=performance.now();
-   if(Math.abs(track.currentTime-time)>1.15)setTime(time);
+   if(!track.seeking&&track.currentTime-progressFrom>.05&&Math.abs(track.currentTime-time)>1.15)setTime(time);
    if(track.paused)sync();
  }
  route(null);
  window.SerpentSound={scores,preferences,startMixer,reset,change,background,follow,set,play,
-   snapshot:()=>({mode,score,playing:!track.paused&&!track.error&&wanted,time:Math.round(track.currentTime*100)/100,
+   snapshot:()=>({mode,score,playing:playing(),loading:wanted&&!playing()&&!failure&&!track.ended,time:Math.round(track.currentTime*100)/100,
      duration:track.duration||0,music:preferences.music,effects:preferences.effects,
      effectsLoaded:!!bank,artsLoaded:!!second,lastEvent,voicesStarted,context:context?.state||'inactive',failure})};
 })();
