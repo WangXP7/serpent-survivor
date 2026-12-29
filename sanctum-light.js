@@ -223,7 +223,7 @@
     const p=points[state.count++];
     p.x=x;p.y=y;p.inv=1/(r*r);p.power=power;
   }
-  function shadows(c,g,v){
+  function shadows(c,g,v,batch){
     // A soft contact patch remains at every foot, including in lite mode.
     // The weighted direction of torch and spell light controls projection
     // length and opacity. Position and orientation derive from the same ray.
@@ -263,9 +263,11 @@
       stamp(c,foot,x+ox*8,y+54,102,36,.26);
       if(quality)tilt(c,shade,x+ox*74,y+50+oy*41,210,103,-.82,.69);
     }
+    const drawnFeet=flat&&batch?.feet();
     c.globalAlpha=.8;
     for(const e of g.enemies){
       const elite=e.type==='elite';
+      if(drawnFeet&&!elite)continue;
       const s=elite?1.77:1;
       const x=e.x,y=e.y+24*s;
       if(!visible(v,x,y,elite?154:96)||e.hp<=0)continue;
@@ -567,14 +569,14 @@
       }
     }
   }
-  function ground(c,g,v,opts={}){
+  function ground(c,g,v,opts={},batch){
     prepare(g,opts);
     c.save();
     roof(c,v);
     c.globalCompositeOperation='lighter';
     torchLight(c,v);spellLights(c,g,v);
     c.globalCompositeOperation='source-over';
-    shadows(c,g,v);
+    shadows(c,g,v,batch);
     c.restore();
   }
   function front(c,g,v,opts={}){
@@ -586,5 +588,5 @@
     if(!state.reduced)airborne(c,g,v);
     c.restore();
   }
-  window.SerpentLight={ground,front,reset};
+  window.SerpentLight={ground,front,reset,contactBrush(){boot();return contact;}};
 })();

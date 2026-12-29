@@ -24,7 +24,7 @@
     audio.startMixer();audio.play('select');
     book.editor({glyph,icon,openModal,source:chosen,accept:'携带出战',
       onCancel:()=>closeModal('title'),
-      onAccept:ids=>{chosen=ids;book.save(ids);buildButton();start();}
+      onAccept:ids=>start({spells:ids,pace,persistBuild:true})
     });
   }
   const artNames=["tail","poison","curse","legion","fang","reach","double","haste","bottles","venom","pool","stacks","frail","blast","push","slow","energy","magnet","vital","speed","victory","skull","ember","sigil"];
@@ -110,7 +110,95 @@
     if(target==='battle'&&buttonFocus?.isConnected&&buttonFocus.matches('button:focus-visible'))buttonFocus.focus({preventScroll:true});
     buttonFocus=null;
   }
+
+  // Save one living run per local game. A relaunch first restores the pause
+  // screen or the outstanding choice rather than advancing unattended time.
+  let pending=null,session=0,checkpointAt=0,saving=false,latestWrite=Promise.resolve(false);
+  const saves=window.SerpentResume;
+  let resumeChannel,readSerial=0;
+  try{
+    resumeChannel=new BroadcastChannel('serpent-checkpoint:'+location.pathname.replace(/\/index\.html?$/i,'/'));
+    resumeChannel.onmessage=()=>checkResume();
+  }catch{}
+  function changedSlot(ok){
+    if(ok)try{resumeChannel?.postMessage('refresh');}catch{}
+    return ok;
+  }
+  function clearSlot(){saves?.clear().then(changedSlot).catch(()=>false);}
+  function showResume(item){
+    pending=item;
+    const el=$('#continue-run');el.hidden=!pending;
+    if(!item)return;
+    const g=item.game;
+    el.disabled=!loaded;
+    el.setAttribute('aria-label','继续上局，'+(g.trial?.chapter.name||'余烬圣所')+'，已生存 '+clock(g.time));
+    el.innerHTML=icon('play')+'<span><b>继续上局　'+clock(g.time)+'</b><small>'+
+      (g.trial?g.trial.chapter.name:'余烬圣所')+' · '+g.tempo.name+' · 等级 '+g.p.level+'</small></span>';
+  }
+  async function checkResume(){
+    if(game.state!=='ready'||pending?.local)return;
+    const epoch=session,ticket=++readSerial;
+    const saved=await saves?.read().catch(()=>null);
+    if(epoch===session&&ticket===readSerial&&game.state==='ready'&&!pending?.local)showResume(saved);
+  }
+  function checkpoint(force=false){
+    if(!saves||!lastRun||!['playing','paused','upgrade'].includes(game.state))return;
+    if(!force&&(game.time<checkpointAt||saving))return;
+    if(!force)checkpointAt=game.time+9;
+    const epoch=session;
+    const writing=saves.write(game,lastRun).then(changedSlot).catch(()=>false);
+    latestWrite=writing;saving=true;
+    writing.then(ok=>{
+      if(writing===latestWrite)saving=false;
+      if(epoch!==session||!force||view!=='pause')return;
+      const b=$('#home');
+      if(b){b.textContent=ok?'保存并返回':'返回主界面';b.title=ok?'已保存，可稍后继续':'此环境暂时无法保存，返回后可在当前页面继续';}
+    });
+  }
+  function restartCheck(config){
+    const prior=view,before=buttonFocus,active=document.activeElement;
+    const keep=document.createDocumentFragment(),name=modal.className;
+    const scroll=modal.scrollTop,closed=overlay.classList.contains('hidden');
+    while(modal.firstChild)keep.appendChild(modal.firstChild);
+    const from=prior==='pause'?game:pending.game;
+    openModal('replace',`<div class="subtitle">A NEW CYCLE</div><h2 id="dialog-title">开始新的一局？</h2>
+     <p>${from.trial?.chapter.name||'余烬圣所'} · 已生存 ${clock(from.time)}</p>
+     <p>新一局会覆盖当前战斗进度。星印和历史战绩仍会保留。</p>
+     <div class="modal-actions"><button class="primary" id="dismiss" data-first>返回</button><button class="secondary" id="replace-run">开始新一局</button></div>`);
+    $('#dismiss').onclick=()=>{
+      if(closed)closeModal('title');
+      else{
+        view=prior;modal.className=name;modal.replaceChildren(keep);modal.scrollTop=scroll;
+        buttonFocus=before;
+      }
+      if(active?.isConnected)active.focus({preventScroll:true});
+    };
+    $('#replace-run').onclick=()=>start(config,null,true);
+  }
+  function openLedger(){
+    const prior=view;
+    if(prior!=='title'&&prior!=='results')return;
+    audio.startMixer();audio.play('select');
+    const keep=document.createDocumentFragment(),scroll=modal.scrollTop;
+    while(modal.firstChild)keep.appendChild(modal.firstChild);
+    SerpentLog.display({openModal,clock,glyph,icon,format,onReplay:config=>start(config),onClose:()=>{
+      if(prior==='results'){
+        view='results';modal.className='modal results-modal results';
+        modal.replaceChildren(keep);modal.scrollTop=scroll;$('#report').focus({preventScroll:true});
+      }else {closeModal('title');$('#log').focus({preventScroll:true});}
+    }});
+  }
   function title(){
+    if(game.state==="paused"&&lastRun){
+      checkpoint(true);
+      const memory={game,config:lastRun,local:true};
+      showResume(memory);
+      latestWrite.then(ok=>{
+        if(pending!==memory)return;
+        if(ok)memory.local=false;
+        else if(view==='title')note('浏览器无法保存进度。关闭页面前仍可继续上局。',4200);
+      });
+    }
     saveBest();
     game=new Game();
     resetInput();returnView=null;
@@ -129,21 +217,34 @@
   }
   for(const el of all('[data-pace]'))el.onclick=()=>{selectPace(el.dataset.pace);audio.startMixer();audio.play('select');};
   selectPace(pace);
-  function start(options){
+  function start(options,restored=null,confirmed=false){
     if(!loaded)return;
     const config=options&&!(options instanceof Event)?options:{spells:chosen,pace};
+    if(!confirmed&&!restored&&((pending?.game.time??0)>=45||(view==='pause'&&game.time>=45)))return restartCheck(config);
+    if(config.persistBuild){chosen=config.spells.slice();book.save(chosen);buildButton();delete config.persistBuild;}
+    session++;checkpointAt=restored?restored.time+6:3;
+    showResume(null);
+    if(!restored)clearSlot();
     lastRun={...config,spells:[...(config.spells||[])]};
     clearTimeout(noticeTimer);$('#notice').classList.remove('visible');
-    saveBest();audio.reset();
-    game=new Game();
+    saveBest();audio.startMixer();
+    game=restored||new Game();
     document.body.dataset.screen='game';
-    art.resize(game);game.start(lastRun);SerpentBattleFX.reset(game);SerpentLight.reset(game);
+    art.resize(game);
+    if(!restored)game.start(lastRun);
+    if(game.state==='paused')game.state='playing';
+    audio.reset(game.biome,game.time);
+    SerpentBattleFX.reset(game);SerpentLight.reset(game);
     $('#stage-label').textContent='余烬圣所 · '+game.tempo.name;
     $('.run-status p').textContent=game.tempo.spawn?'留意地面的孢子裂痕':'在菌潮中生存十分钟';
     atlas.setup(game);
     closeModal('battle');returnView=null;
     art.reset();skillbar();buildList();records();fixLayout();refresh();events();art.draw(game,true);
     prev=performance.now();
+    if(restored){
+      if(game.state==='upgrade')upgrade();
+      else pause();
+    }
   }
   function skillbar(){
     const expanded=game.skills.length>4;
@@ -168,7 +269,7 @@
         item.mode.title=s.id==='tail'?'尾击始终自动':'切换为'+(s.auto?'手动':'自动');
       };
       item.cast.onclick=()=>cast(s.id);
-      item.mode.onclick=()=>{if(s.id==='tail'||view!=='battle')return;s.auto=!s.auto;sync();audio.play('click');};
+      item.mode.onclick=()=>{if(s.id==='tail'||view!=='battle')return;s.auto=!s.auto;sync();audio.play('click');checkpoint(true);};
       sync();
     }
   }
@@ -268,7 +369,7 @@
   }
 
   function upgrade(){
-    audio.change('upgrade');
+    audio.change('upgrade');checkpoint(true);
     openModal('upgrade',`
       <div class="subtitle">METAMORPHOSIS</div><h2 id="dialog-title">蜕变 · 等级 ${game.p.level}</h2>
       <p>选择一项强化 <small>／ 战斗已暂停，升级恢复 9 点生命</small></p>
@@ -287,10 +388,11 @@
     if(view!=='upgrade'||!game.choose(i))return;
     audio.startMixer();audio.play('choose');
     closeModal('battle');refresh();events();
-    if(game.state==='playing')audio.change('play',game.time);
+    if(game.state==='playing'){audio.change('play',game.time);checkpoint(true);}
   }
   function results(win){
     const t=Math.floor(game.time),isBest=t>best;
+    session++;clearSlot();SerpentLog.add(game,win);
     atlas.victory(game,win);saveBest();audio.change(win?'won':'dead',game.time);audio.play(win?'win':'dead');
     openModal('results',`
       <div class="postcard ${win?'finish':'defeat'}" aria-hidden="true"></div>
@@ -303,13 +405,13 @@
         <div><strong>${game.stats.combos}</strong><span>联动爆炸</span></div>
         <div><strong>${game.p.level}</strong><span>蜕变等级</span></div>
       </div>
-      <p class="record">${isBest?'刷新纪录':'最佳生存'} ${clock(best)} · 击败精英 ${game.stats.elites} · 伤害 ${format(game.stats.damage)}</p>
+      <button id="report" class="record" title="查看本局的伤害来源和强化搭配">${isBest?'刷新纪录':'最佳生存'} ${clock(best)} · 击败精英 ${game.stats.elites} · 伤害 ${format(game.stats.damage)}　<b>战报 ›</b></button>
       <div class="modal-actions">
       ${game.trial?'<button class="'+(win?'primary':'secondary')+'" id="next">'+(win&&atlas.totals().won<36?'下一章':'选择试炼')+'</button>':''}
       <button class="${win&&game.trial?'secondary':'primary'}" id="restart" ${win&&game.trial?'':'data-first'}>${game.trial?'重试本章':'再次进入圣所'}</button>
       ${game.trial?'':'<button class="secondary" id="home">返回主界面</button>'}</div>
       ${game.trial?'<button class="plain" id="home">返回主界面</button>':''}</div>`);
-    modal.classList.add('results');
+    modal.classList.add('results');$('#report').onclick=openLedger;
     if(game.trial)$('#next').onclick=()=>returnTrials(win);
     $('#restart').onclick=()=>start(lastRun);$('#home').onclick=title;
   }
@@ -321,7 +423,7 @@
   function pause(){
     if(view==='pause')return resume();
     if(view!=='battle'||game.state!=='playing')return;
-    game.state='paused';audio.change('pause',game.time);
+    game.state='paused';audio.change('pause',game.time);checkpoint(true);
     openModal('pause',`
       <div class="subtitle">THE ASHEN SANCTUM</div>${game.trial?'':glyph('sigil').replace('glyph','glyph emblem pause')}
       <h2 id="dialog-title">战斗暂停</h2>
@@ -332,7 +434,7 @@
       <div class="mini-actions"><button class="plain" id="pausehelp">${icon('book')}图鉴</button>
       <button class="plain" id="pauseaudio">${icon('music')}设置</button>
       ${game.trial?'<button class="plain" id="leave-trial">更换试炼</button>':''}
-      <button class="plain" id="home">返回主界面</button></div>`);
+      <button class="plain" id="home">保存并返回</button></div>`);
     if(game.trial)$('#leave-trial').onclick=()=>returnTrials();
     $('#resume').onclick=resume;$('#again').onclick=()=>start(lastRun);
     $('#pausehelp').onclick=guide;$('#pauseaudio').onclick=preferences;$('#home').onclick=title;
@@ -412,6 +514,11 @@
     const url=prefs.painted?'assets/paint/imperial.webp':'assets/art/warden.svg';
     if(portrait.getAttribute('src')!==url)portrait.src=url;
   }
+  function songCaption(){
+    const e=$('.song-credit');if(e)e.textContent='原创配乐《'+audio.scores[audio.snapshot().score]+'》';
+  }
+  document.addEventListener('soundtrack-change',songCaption);
+  document.addEventListener('score-fallback',()=>note('当前曲目无法播放，已切换至《血誓与黎明》',3600));
   function preferences(){
     if(!enterPanel())return;
     audio.startMixer();audio.change('preview',game.time);
@@ -421,6 +528,8 @@
        <div class="settings">
         ${[['music','背景音乐'],['effects','战斗音效']].map(([k,name])=>`<label class="setting-line">
           <span>${name}</span><input id="${k}" type="range" min="0" max="100" value="${prefs[k]}" aria-label="${name}"><output for="${k}">${prefs[k]}%</output></label>`).join('')}
+        <div class="style-choice quality-choice"><span>配乐选择</span><div role="group" aria-label="配乐选择">
+          ${[['auto','随场景'],['sanctum','血誓'],['orbits','霜星']].map(([q,label])=>`<button data-score="${q}" aria-pressed="${q===prefs.scoreMode}">${label}</button>`).join('')}</div></div>
         <div class="style-choice"><span>画面风格</span><div role="group" aria-label="画面风格">
           <button data-paint="true" aria-pressed="${prefs.painted}">精绘</button>
           <button data-paint="false" aria-pressed="${!prefs.painted}">矢量</button></div></div>
@@ -431,6 +540,12 @@
        </div>
        <p class="song-credit">原创配乐《余烬圣所 · 血誓与黎明》</p>
        <div class="modal-actions"><button class="primary" data-first id="confirm">完成</button></div>`);
+    songCaption();
+    for(const button of all('[data-score]'))button.onclick=()=>{
+      audio.startMixer();audio.set('scoreMode',button.dataset.score,game.time);
+      for(const b of all('[data-score]'))b.setAttribute('aria-pressed',String(b===button));
+      songCaption();audio.play('click');
+    };
     for(const button of all('[data-quality]'))button.onclick=()=>{
       audio.set('quality',button.dataset.quality);
       for(const b of all('[data-quality]'))b.setAttribute('aria-pressed',String(b===button));
@@ -505,7 +620,7 @@
       if(view==='battle'&&k===' ')e.preventDefault();
       return;
     }
-    if(view==='forge'||view==='atlas'){
+    if(['forge','atlas','log','replace'].includes(view)){
       if(k==='escape'){e.preventDefault();$('#dismiss')?.click();}
       return;
     }
@@ -536,11 +651,18 @@
   });
   window.addEventListener('keyup',e=>used.delete(e.key.toLowerCase()));
   function loseFocus(){
-    resetInput();if(view==='battle')pause();
+    resetInput();if(view==='battle')pause();else checkpoint(true);
     audio.background(true);
   }
   window.addEventListener('blur',loseFocus);
-  window.addEventListener('focus',()=>audio.background(false));
+  window.addEventListener('pagehide',()=>checkpoint(true));
+  window.addEventListener('focus',()=>{audio.background(false);checkResume();});
+  window.addEventListener('pageshow',e=>{if(e.persisted)checkResume();});
+  window.addEventListener('storage',e=>{
+    if(e.key==='serpent-log-v1'||!e.key)checkResume();
+    if(e.key==='serpent-best')best=Math.max(best,clamp(parseInt(e.newValue,10)||0,0,600));
+    if(game.state==='ready')records();
+  });
   document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus();else audio.background(false);});
   canvas.addEventListener('pointerdown',e=>{
     if(view!=='battle'||touch||e.button!==0)return;
@@ -587,12 +709,21 @@
       }
       events();art.step(game,dt,input);
       if(now-lastUI>96||game.state!=='playing'){refresh();lastUI=now;}
-      art.draw(game,true);audio.follow(game.time);
+      art.draw(game,true);audio.follow(game.time);checkpoint();
     }else if(loaded&&game.state!=='ready'){
       if(game.events.length)events();
       art.draw(game);
     }
     requestAnimationFrame(loop);
+  }
+  const afterArt=[];
+  function warmEnding(){
+    if(afterArt.length)return;
+    for(const src of ['sunrise','fallen','trial-atlas']){
+      const picture=new Image();picture.fetchPriority='low';
+      picture.src='assets/paint/'+src+'.webp';afterArt.push(picture);
+      picture.decode?.().catch(()=>{});
+    }
   }
   async function load(){
     const begin=$('#begin');
@@ -616,7 +747,9 @@
         requestAnimationFrame(warm);
       });
       $('#banner').classList.remove('show');
-      loaded=true;begin.textContent='进入圣所';begin.onclick=()=>start();begin.disabled=false;$('#loadout').disabled=false;$('#trials').disabled=false;
+      loaded=true;$('#continue-run').disabled=false;
+      if(window.requestIdleCallback)requestIdleCallback(warmEnding,{timeout:3500});else setTimeout(warmEnding,250);
+      begin.textContent='进入圣所';begin.onclick=()=>start();begin.disabled=false;$('#loadout').disabled=false;$('#trials').disabled=false;
       for(const item of all('[data-paint]'))item.disabled=false;
     } catch(err){
       document.body.classList.remove('primed');
@@ -626,6 +759,16 @@
     }
   }
   window.serpentDemo={snapshot:()=>({...game.snapshot(),panel:view,render:art.snapshot(),audio:audio.snapshot()})};
+  $('#continue-run').onclick=async()=>{
+    if(!pending||!loaded||view!=='title')return;
+    const epoch=session;
+    audio.startMixer();
+    if(!pending.local)await checkResume();
+    if(session!==epoch||view!=='title')return;
+    if(pending)start(pending.config,pending.game);
+    else note('这局已结束或已在其他页面更新。');
+  };
+  $('#log').onclick=openLedger;checkResume();
   buildButton();$('#loadout').onclick=customize;$('#trials').onclick=()=>trialList();
   soundIcon();records();fixLayout();load();requestAnimationFrame(loop);
 })();

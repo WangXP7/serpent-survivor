@@ -40,6 +40,7 @@ class Game{
  random(){this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;return this.seed/4294967296;}
  reset(){this.time=0;this.state='ready';this.pace='classic';this.tempo=tempos.classic;this.emergences=[];this.breachClock=3.6;this.breachIndex=0;this.enemies=[];this.pools=[];this.bottles=[];this.waves=[];this.crystals=[];this.effects=[];this.events=[];this.nextId=1;this.spawnClock=0;this.nextElite=120;this.lastLevel=-Infinity;this.phase=0;this.choices=[];this.build={};
   this.spells=null;this.trial=null;this.biome=null;this.upgradePool=upgrades;
+  this.ledger={bySource:{},firstKill:null,firstLevel:null,loss:0,peak:0,stages:[]};
   this.stats={kills:0,damage:0,combos:0,crystals:0,poison:0,poisonCasts:0,tail:0,curse:0,legion:0,elites:0,hits:0};
   this.viewport={width:VIEW_W,height:VIEW_H};
   this.p={x:W/2,y:H/2,angle:-Math.PI/2,hp:120,maxHp:120,energy:30,level:1,xp:0,nextXp:22,speed:185,invuln:0,power:1,tailDamage:24,reach:146,arc:Math.PI*1.2,strikes:1,haste:1,bottles:1,poolRadius:100,duration:5,poisonDuration:2.5,poisonDamage:21,maxStacks:1,slow:.36,curseRadius:270,curseDuration:5,vulnerability:.25,cursePoison:.7,blastDamage:34,blastRadius:82,pushPoison:0,knock:260,legionDamage:190,energyCost:100,killEnergy:1.2,energyRegen:1.8,magnet:142,xpBonus:1,armor:1};
@@ -143,7 +144,12 @@ class Game{
    if(e.poisonSum>=.5)this.emit('number',{x:e.x,y:e.y-42,value:Math.round(e.poisonSum),kind:'poison'});
    e.poisonSum=0;e.poisonNext=this.time+.34;
  }
- damage(e,amount,source){if(e.hp<=0)return 0;let value=amount*(e.curse>0?1+this.p.vulnerability:1);if(source==='poison')value*=((e.curse>0?1+this.p.cursePoison:1)+(e.pushed>0?this.p.pushPoison:0));if(e.trialArmor>0)value*=1-clamp(e.trialArmor,0,1);const actual=Math.min(e.hp,value);e.hp-=value;e.flash=.1;this.stats.damage+=actual;if(source==='poison')this.stats.poison+=actual;
+ damage(e,amount,source){if(e.hp<=0)return 0;let value=amount*(e.curse>0?1+this.p.vulnerability:1);if(source==='poison')value*=((e.curse>0?1+this.p.cursePoison:1)+(e.pushed>0?this.p.pushPoison:0));if(e.trialArmor>0)value*=1-clamp(e.trialArmor,0,1);const actual=Math.min(e.hp,value);e.hp-=value;e.flash=.1;this.stats.damage+=actual;
+  // Incoming damage is capped at remaining HP before attributing the kill.
+  const k=typeof source==='string'&&!Object.hasOwn(Object.prototype,source)?source:'other';
+  const row=this.ledger.bySource[k]??={damage:0,kills:0};row.damage+=actual;
+  if(e.hp<=0){row.kills++;this.ledger.firstKill??=this.time;}
+  if(source==='poison')this.stats.poison+=actual;
   if(source==='poison'){
     // Pool ticks run at simulation speed. The UI receives readable groups of hits.
     e.poisonSum=(e.poisonSum||0)+actual;
@@ -154,8 +160,8 @@ class Game{
   }
   return actual;
  }
- hit(amount){if(this.state!=='playing'||this.p.invuln>0||!(amount>0))return;if(this.spells&&spells().block(this,amount))return;this.p.hp=Math.max(0,this.p.hp-amount*this.p.armor);this.p.invuln=.65;this.stats.hits++;this.emit('hurt');this.emit('number',{x:this.p.x,y:this.p.y-51,value:'−'+Math.ceil(amount*this.p.armor),kind:'hurt'});this.emit('shake',{amount:7});this.emit('sound',{kind:'hurt'});if(this.p.hp<=0){this.state='dead';this.emit('end',{win:false});}}
- levelUp(){if(this.p.xp<this.p.nextXp||this.state!=='playing'||this.time-this.lastLevel<this.tempo.delay)return;this.lastLevel=this.time;this.p.xp-=this.p.nextXp;this.p.level++;this.p.nextXp=Math.floor((18+this.p.level*10+this.p.level**1.4+Math.max(0,this.p.level-8)**2*1.75)*(this.tempo.spawn?1.27:1));this.p.hp=Math.min(this.p.maxHp,this.p.hp+9);let pool=this.upgradePool.filter(u=>(this.build[u.id]||0)<u.max);this.choices=[];if(!pool.length)return;// Offer an equipped art whenever one can still improve. Keep at least
+ hit(amount){if(this.state!=='playing'||this.p.invuln>0||!(amount>0))return;if(this.spells&&spells().block(this,amount))return;this.ledger.loss+=Math.min(this.p.hp,amount*this.p.armor);this.p.hp=Math.max(0,this.p.hp-amount*this.p.armor);this.p.invuln=.65;this.stats.hits++;this.emit('hurt');this.emit('number',{x:this.p.x,y:this.p.y-51,value:'−'+Math.ceil(amount*this.p.armor),kind:'hurt'});this.emit('shake',{amount:7});this.emit('sound',{kind:'hurt'});if(this.p.hp<=0){this.state='dead';this.emit('end',{win:false});}}
+ levelUp(){if(this.p.xp<this.p.nextXp||this.state!=='playing'||this.time-this.lastLevel<this.tempo.delay)return;this.ledger.firstLevel??=this.time;this.lastLevel=this.time;this.p.xp-=this.p.nextXp;this.p.level++;this.p.nextXp=Math.floor((18+this.p.level*10+this.p.level**1.4+Math.max(0,this.p.level-8)**2*1.75)*(this.tempo.spawn?1.27:1));this.p.hp=Math.min(this.p.maxHp,this.p.hp+9);let pool=this.upgradePool.filter(u=>(this.build[u.id]||0)<u.max);this.choices=[];if(!pool.length)return;// Offer an equipped art whenever one can still improve. Keep at least
   // one standard card and shuffle the final order, even near rank caps.
   if(this.spells&&this.spells.ids.length){
    for(const extended of [true,false]){
@@ -223,9 +229,13 @@ class Game{
   if(this.crystals.length>600){const bins=new Map();for(const c of this.crystals){const k=Math.round(c.x/70)+','+Math.round(c.y/70);if(bins.has(k))bins.get(k).value+=c.value;else bins.set(k,c);}this.crystals=[...bins.values()];}
   for(const c of this.crystals){c.age+=dt;if(c.pull||distanceSq(c,p)<p.magnet*p.magnet){const d=dist(c,p);c.pull=true;const step=Math.min(d,dt*(240+c.age*18));if(d>0){c.x+=(p.x-c.x)/d*step;c.y+=(p.y-c.y)/d*step;}if(d<24){p.xp+=c.value*p.xpBonus;this.stats.crystals+=c.value;c.dead=true;this.emit('pickup');}}}this.crystals=this.crystals.filter(c=>!c.dead);
   for(const f of this.effects)f.life-=dt;this.effects=this.effects.filter(f=>f.life>0);
+  const journal=this.ledger;
+  journal.peak=Math.max(journal.peak,this.enemies.length);
+  const step=Math.min(19,Math.floor(this.time/30));
+  journal.stages[step]=this.stats.kills;
   if(this.time>=600&&this.state==='playing'){this.state='won';this.emit('end',{win:true});}else this.levelUp();
  }
- snapshot(){return {pace:this.pace,trial:this.trial?{id:this.trial.id,chapter:this.trial.index,biome:this.biome,...trials().status(this)}:null,spells:this.spells?{ids:this.spells.ids.slice(),awakened:this.spells.ids.filter(id=>spells().awakened(this,id)),stats:JSON.parse(JSON.stringify(this.spells.stats))}:null,state:this.state,time:+this.time.toFixed(2),hp:+this.p.hp.toFixed(2),energy:+this.p.energy.toFixed(2),level:this.p.level,x:this.p.x,y:this.p.y,map:{width:W,height:H},camera:this.bounds(),encounter:this.encounter(),visibleEnemies:this.visibleEnemies(),enemies:this.enemies.length,crystals:this.crystals.length,pools:this.pools.length,stats:{...this.stats},skills:this.skills.map(s=>({id:s.id,cd:s.cd,auto:s.auto})),build:{...this.build}};}
+ snapshot(){return {pace:this.pace,ledger:JSON.parse(JSON.stringify(this.ledger)),trial:this.trial?{id:this.trial.id,chapter:this.trial.index,biome:this.biome,...trials().status(this)}:null,spells:this.spells?{ids:this.spells.ids.slice(),awakened:this.spells.ids.filter(id=>spells().awakened(this,id)),stats:JSON.parse(JSON.stringify(this.spells.stats))}:null,state:this.state,time:+this.time.toFixed(2),hp:+this.p.hp.toFixed(2),energy:+this.p.energy.toFixed(2),level:this.p.level,x:this.p.x,y:this.p.y,map:{width:W,height:H},camera:this.bounds(),encounter:this.encounter(),visibleEnemies:this.visibleEnemies(),enemies:this.enemies.length,crystals:this.crystals.length,pools:this.pools.length,stats:{...this.stats},skills:this.skills.map(s=>({id:s.id,cd:s.cd,auto:s.auto})),build:{...this.build}};}
 }
 return {Game,upgrades,tempos,W,H,VIEW_W,VIEW_H,clamp,dist,sonic};
 });

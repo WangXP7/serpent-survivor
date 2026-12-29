@@ -30,6 +30,7 @@ for(const name of paintings){
 const music=path.resolve(__dirname,'../assets/music/sanctum.mp3');
 const length=fs.statSync(music).size;
 assert(length>1000000);
+assert(fs.statSync(path.resolve(__dirname,'../assets/music/orbits.mp3')).size>1000000);
 const packed=JSON.parse(read('assets/music/foley.js').split('window.SerpentFoley=')[1].trim().slice(0,-1));
 assert.equal(Object.keys(packed.cues).length,8);
 assert(Buffer.from(packed.mp3,'base64').length>90000);
@@ -37,7 +38,7 @@ const magic=JSON.parse(read('assets/music/spell-foley.js').split('window.Serpent
 assert.equal(Object.keys(magic.cues).length,16);
 for(const a of require('../spells.js').list)assert(magic.cues[a.id]);
 assert(Buffer.from(magic.mp3,'base64').length>200000);
-const refs=[...['index.html','style.css','audio.js','game.js','loadout.js','arsenal.css','atlas.js','atlas.css'].map(read).join('\n').matchAll(/assets\/(?:music|art|paint)\/[\w-]+\.(?:mp3|svg|js|webp)/g)].map(m=>m[0]);
+const refs=[...['index.html','style.css','audio.js','game.js','loadout.js','arsenal.css','atlas.js','atlas.css','chronicle.css','ledger.js'].map(read).join('\n').matchAll(/assets\/(?:music|art|paint)\/[\w-]+\.(?:mp3|svg|js|webp)/g)].map(m=>m[0]);
 for(const f of new Set(refs))assert(fs.existsSync(path.resolve(__dirname,'..',f)),f+' missing');
 console.log('PASS',files.length,'份 SVG 图稿、贴图索引、技能与强化图标、配乐和 24 个音效');
 httpServer.listen(0,'127.0.0.1',async()=>{

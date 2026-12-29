@@ -15,6 +15,7 @@
   const rows={melee:0,ranged:1,elite:2};
   const state={numbers:[],shake:0,hurt:0,attack:0,facing:-1,lean:0,walking:false,dirty:true,health:120};
   const skinned=[], compact=[], ally=[], seen=[], closeHero=[];
+  let batch;
   function scaledCopy(source,ratio){
     const ch=surface(Math.round(source.width*ratio),Math.round(source.height*ratio)),pen=ch.getContext('2d');
     pen.imageSmoothingEnabled=true;pen.imageSmoothingQuality='high';pen.drawImage(source,0,0,ch.width,ch.height);return ch;
@@ -37,6 +38,19 @@
     brush.imageSmoothingQuality='high';
     brush.drawImage(source,0,0,264*count,264*2,0,0,c.width,c.height);
     return c;
+  }
+  // A single draw for each 46-unit health meter, including its border.
+  // The fill has half-unit precision and a living enemy always has a sliver.
+  function meterSheet(){
+    const sheet=surface(276,85*16),pen=sheet.getContext('2d');
+    const colors=['#fc8365','#cbff58','#ee7bfd'];
+    for(let step=0;step<=84;step++)for(let j=0;j<3;j++){
+      const x=j*92,y=step*16;
+      pen.fillStyle='#8d8570';pen.fillRect(x,y+1,92,1);
+      pen.fillStyle='#041018';pen.fillRect(x,y+2,92,12);
+      pen.fillStyle=colors[j];pen.fillRect(x+4,y+5,step,6);
+    }
+    return sheet;
   }
   let currentTheme=null;
   const paintedArt={ruins:'temple-hd',brood:'brood-hd',sentinel:'hero-hd',brazier:'relic-hd',arts:'arts'};
@@ -68,12 +82,25 @@
     const heroSheets=[painted?copy(next.sentinel,'brightness(1.23) saturate(1.14)'):next.sentinel,copy(next.sentinel,'sepia(.83) saturate(1.68) brightness(1.25)')];
     const close=heroSheets.map(src=>scaledCopy(src,.5));
     if(painted)next.gem=scaledCopy(next.brazier,1/6);
-    const smallSheets=enemySheets.map(halfSheet);
+    const smallSheets=await Promise.all(enemySheets.map(async sheet=>{
+      const small=halfSheet(sheet);
+      // Keep the offline path usable even if a browser disallows making
+      // immutable image bitmaps from local images.
+      if(location.protocol==='file:'&&window.createImageBitmap){
+        try{return await createImageBitmap(small);}catch{}
+      }
+      return small;
+    }));
+    next.meters=cache.meters||meterSheet();
+    // Don't retain the previous theme's prop sheets in vector mode.
+    if(!painted)cache.brazier=cache.arts=cache.gem=null;
     Object.assign(cache,next);
     compact.splice(0,compact.length,...smallSheets);
     closeHero.splice(0,closeHero.length,...close);
     skinned.splice(0,skinned.length,...enemySheets);ally.splice(0,ally.length,...heroSheets);
     currentTheme=painted;
+    if(batch===undefined)batch=makeBatch();
+    if(batch)batch.invalidate();
     state.dirty=true;
     await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
   }
@@ -88,6 +115,7 @@
     const w=Math.round(r.width*dpr),h=Math.round(r.height*dpr);
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     game.viewport={width:view.w/view.s,height:view.h/view.s};
+    if(batch&&currentTheme!==null)batch.prepare();
     state.dirty=true;
   }
   function camera(game){
@@ -174,13 +202,13 @@
     if(!draw)return;
     ctx.save();draw(ctx,game,view,options,tools);ctx.restore();
   }
-  function drawArena(t,bounds,phase,game) {
+  function drawArena(t,bounds,phase,game,pass) {
     const {x,y,width,height} = bounds;
     const floor=cache.ruins,rx=floor.width/W,ry=floor.height/H;
     ctx.drawImage(floor,x*rx,y*ry,width*rx,height*ry,x,y,width,height);
     groundLighting(t,phase,bounds);
     if(game.biome)layer(window.SerpentBattleFX?.terrain,game);
-    layer(window.SerpentLight?.ground,game);
+    layer(window.SerpentLight?.ground,game,pass);
     if(currentTheme&&options.quality!=='lite'){
       for(const [ox,oy,size] of [[421,41,122],[1170,38,114],[2500,30,91],[2821,1950,139],[1910,1964,102],[828,1964,107],[42,1155,136],[3160,890,108]]){
         if(!visible(ox,oy,140))continue;
@@ -295,7 +323,147 @@
     ctx.drawImage((small?closeHero:ally)[ghost?1:0],w*(frameIndex%cells),swing?w:0,w,w,-hh*.5,-hh*.53,hh,hh);
     ctx.restore();
   }
-  function enemy(e,t,lite){
+
+  // Keep the same painter's order, animation frames and world coordinates in
+  // both renderers. The optional WebGL pass replaces thousands of individual
+  // 2D sprite calls with two instanced draws (contacts and bodies). File
+  // URLs cannot upload their images as textures, so they stay on Canvas 2D.
+  function makeBatch(){
+    if(location.protocol==='file:'||!window.WebGL2RenderingContext)return null;
+    const target=surface(1,1);
+    let gl;
+    try{
+      gl=target.getContext('webgl2',{alpha:true,depth:false,stencil:false,antialias:false,failIfMajorPerformanceCaveat:true});
+      if(!gl)return null;
+      const program=gl.createProgram();
+      function attach(type,source){
+        const shader=gl.createShader(type);
+        gl.shaderSource(shader,'#version 300 es\n'+source);
+        gl.compileShader(shader);
+        gl.attachShader(program,shader);gl.deleteShader(shader);
+      }
+      attach(gl.VERTEX_SHADER,[
+        'in vec4 dst, src; in vec2 style;',
+        'uniform vec4 camera; uniform vec2 texel;',
+        'out vec2 uv; out float fade;',
+        'void main(){',
+        '  vec2 corner=vec2(gl_VertexID&1,gl_VertexID>>1);',
+        '  vec2 pos=(corner-0.5)*dst.zw;',
+        '  if(style.y!=0.){',
+        '    float c=cos(style.y),s=sin(style.y);pos=mat2(c,s,-s,c)*pos;',
+        '  }',
+        '  gl_Position=vec4((dst.xy+pos)*camera.xy+camera.zw,0.,1.);',
+        '  uv=(src.xy+corner*src.zw)*texel; fade=style.x;',
+        '}'
+      ].join('\n'));
+      attach(gl.FRAGMENT_SHADER,[
+        'precision highp float;',
+        'in vec2 uv; in float fade; uniform sampler2D sheet; out vec4 color;',
+        'void main(){color=texture(sheet,uv)*fade;}'
+      ].join('\n'));
+      gl.linkProgram(program);
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null;
+      gl.useProgram(program);
+      const camera=gl.getUniformLocation(program,'camera'),texel=gl.getUniformLocation(program,'texel');
+      const maxSize=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+      for(const key of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
+      for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+
+      // One instance contains a destination rectangle, atlas rectangle and
+      // opacity and angle. Reserve space for 850 fully debuffed enemies.
+      const data=new Float32Array(10*12288);
+      gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.STREAM_DRAW);
+      for(const [name,n,start] of [['dst',4,0],['src',4,16],['style',2,32]]){
+        const loc=gl.getAttribLocation(program,name);
+        gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,40,start);gl.vertexAttribDivisor(loc,1);
+      }
+      // Five full-size signs plus four narrow health strips and a contact
+      // shadow share the last row. Crop the transparent parts, not the art.
+      const signs={};
+      ['ring','alert','hex','poison','strike'].forEach((key,i)=>signs[key]={x:i*240,y:0,h:240});
+      ['hp','red','green','purple'].forEach((key,i)=>signs[key]={x:1200,y:i*48,h:48});
+      let cell=0,offset=0,failed=false,hasFoot=false;
+      target.addEventListener('webglcontextlost',()=>{failed=true;});
+      function prepare(){
+        if(failed||gl.isContextLost())return false;
+        const w=canvas.width,h=canvas.height,small=view.s*view.dpr<=1.08,sz=small?132:264;
+        if(w>maxSize||h>maxSize||!w||!h)return false;
+        if(target.width!==w||target.height!==h){
+          target.width=w;target.height=h;
+          if(gl.drawingBufferWidth!==w||gl.drawingBufferHeight!==h){failed=true;return false;}
+        }
+        if(cell===sz)return true;
+        const sheets=small?compact:skinned,width=sheets[0].width;
+        const atlasWidth=Math.max(width,1440),atlasHeight=6*sz+240;
+        if(atlasWidth>maxSize||atlasHeight>maxSize)return false;
+        try{
+          const atlas=surface(atlasWidth,atlasHeight),pen=atlas.getContext('2d');
+          for(let i=0;i<3;i++)pen.drawImage(sheets[i],0,0,width,sz*2,0,i*sz*2,width,sz*2);
+          for(const [key,{x,y,h}] of Object.entries(signs)){
+            const id=ids[key],sy=Math.floor(id/6)*240+(240-h)*.5;
+            pen.drawImage(cache.effects,id%6*240,sy,240,h,x,6*sz+y,240,h);
+          }
+          const foot=window.SerpentLight?.contactBrush?.();
+          hasFoot=!!foot;
+          if(foot)pen.drawImage(foot,1200,6*sz+192);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
+          gl.uniform2f(texel,1/atlas.width,1/atlas.height);
+          if(gl.getError()!==gl.NO_ERROR){failed=true;return false;}
+          cell=sz;
+          return true;
+        }catch{failed=true;return false;}
+      }
+      function push(x,y,w,h,sx,sy,sw,sh,a,angle=0){
+        let i=offset;
+        data[i++]=x;data[i++]=y;data[i++]=w;data[i++]=h;
+        data[i++]=sx;data[i++]=sy;data[i++]=sw;data[i++]=sh;data[i++]=a;data[i++]=angle;offset=i;
+      }
+      function submit(shadows){
+        if(!offset||offset>data.length||gl.isContextLost())return false;
+        const w=target.width,h=target.height,a=ctx.getTransform();
+        const sw=shadows?Math.ceil(w*.5):w,sh=shadows?Math.ceil(h*.5):h;
+        gl.viewport(0,h-sh,sw,sh);
+        gl.uniform4f(camera,2*a.a/w,-2*a.d/h,2*a.e/w-1,1-2*a.f/h);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.bufferSubData(gl.ARRAY_BUFFER,0,data,0,offset);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,offset/10);
+        ctx.save();ctx.resetTransform();ctx.globalAlpha=1;
+        ctx.drawImage(target,0,0,sw,sh,0,0,w,h);
+        ctx.restore();
+        return true;
+      }
+      function feet(){
+        if(!hasFoot||failed)return false;
+        offset=0;
+        for(const e of seen)if(e.type!=='elite'&&e.hp>0){
+          push(e.x,e.y+25,106,36,1200,cell*6+192,80,27,1);
+        }
+        return submit(true);
+      }
+      const queue={
+        stamp(key,x,y,w,h=w,a=1,angle=0){
+          if(w<=0||h<=0||a<=0)return;
+          const sign=signs[key];
+          push(x,y,w,h*sign.h/240,sign.x,cell*6+sign.y,240,sign.h,a,angle);
+        },
+        sprite(e,width,height,frame,sprite){
+          push(e.x,e.y-height*.07,width,height,frame*cell,(sprite*2+rows[e.type])*cell,cell,cell,1);
+        }
+      };
+      function draw(t,lite){
+        offset=0;
+        for(const e of seen)if(e.type!=='elite')enemy(e,t,lite,queue);
+        return submit(false);
+      }
+      return {prepare,feet,draw,invalidate(){cell=0;}};
+    }catch{return null;}
+  }
+  function enemy(e,t,lite,queue){
+    const mark=queue?queue.stamp:stamp;
     const boss=e.type==='elite',width=(boss?193:103)*(currentTheme?1.07:1),height=(boss?228:122)*(currentTheme?1.03:1);
     const bar=boss?126:62,walk=currentTheme?Math.floor(e.walk*2.05)%12:Math.floor(e.walk*1.32)%8;
     const sprite=e.flash>0&&!e.poison&&!options.reduced?1:e.poison>0?2:0;
@@ -303,20 +471,29 @@
       atmosphere(3,e.x,e.y,208,208,.63,options.reduced?0:t*.52);
       stamp('elite',e.x,e.y+43,180,96,.82);
     }
-    if(e.curse>0)stamp('ring',e.x,e.y+e.r*.83,boss?146:80,boss?71:33,.95);
-    const scaled=!boss&&view.s*view.dpr<=1.08,cell=scaled?132:264;
-    ctx.drawImage((scaled?compact:skinned)[sprite],walk*cell,rows[e.type]*cell,cell,cell,e.x-width*.5,e.y-height*.57,width,height);
-    if(e.flash>0&&sprite===1&&!lite&&!options.reduced)stamp('strike',e.x-9,e.y-4,width*.65,width*.65,Math.min(.82,e.flash*7),e.walk);
-    if(e.attack)stamp('alert',e.x,e.y-79,34,34,.96);
+    if(e.curse>0)mark('ring',e.x,e.y+e.r*.83,boss?146:80,boss?71:33,.95);
+    if(queue)queue.sprite(e,width,height,walk,sprite);
+    else{
+      const scaled=!boss&&view.s*view.dpr<=1.08,cell=scaled?132:264;
+      ctx.drawImage((scaled?compact:skinned)[sprite],walk*cell,rows[e.type]*cell,cell,cell,e.x-width*.5,e.y-height*.57,width,height);
+    }
+    if(e.flash>0&&sprite===1&&!lite&&!options.reduced)mark('strike',e.x-9,e.y-4,width*.65,width*.65,Math.min(.82,e.flash*7),e.walk);
+    if(e.attack)mark('alert',e.x,e.y-79,34,34,.96);
     if(e.hp<e.maxHp||boss){
       const len=boss?93:42, ratio=Serpent.clamp(e.hp/e.maxHp,0,1);
-      stamp('hp',e.x,e.y-bar,len+4,boss?74:50);
-      if(boss)atmosphere(4,e.x,e.y-bar-17,40,34,1);
-      stamp(e.poison>0?'green':boss?'gold':e.curse>0?'purple':'red',e.x-len*(1-ratio)/2,e.y-bar,len*ratio,boss?73:48);
+      if(boss||queue){
+        mark('hp',e.x,e.y-bar,len+4,boss?74:50);
+        if(boss)atmosphere(4,e.x,e.y-bar-17,40,34,1);
+        mark(e.poison>0?'green':boss?'gold':e.curse>0?'purple':'red',e.x-len*(1-ratio)/2,e.y-bar,len*ratio,boss?73:48);
+      }else{
+        const column=e.poison>0?92:e.curse>0?184:0;
+        const step=Math.max(ratio>0?1:0,Math.round(ratio*84));
+        ctx.drawImage(cache.meters,column,step*16,92,16,e.x-23,e.y-bar-4,46,8);
+      }
     }
-    if(e.curse>0)stamp('hex',e.x-(boss?41:18),e.y-bar-12,26,26,.97);
+    if(e.curse>0)mark('hex',e.x-(boss?41:18),e.y-bar-12,26,26,.97);
     if(e.poison>0){
-      for(let i=0;i<Math.min(6,e.stacks);i++)stamp('poison',e.x+(boss?20:2)+i*8,e.y-bar-11,15,18);
+      for(let i=0;i<Math.min(6,e.stacks);i++)mark('poison',e.x+(boss?20:2)+i*8,e.y-bar-11,15,18);
     }
   }
   function missiles(game,t){
@@ -420,17 +597,19 @@
     if(k||v.dx||v.dy){ctx.fillStyle='#061720';ctx.fillRect(0,0,v.w,v.h);}
     ctx.save();ctx.translate(v.dx+ax,v.dy+ay);ctx.scale(v.s,v.s);ctx.translate(-v.x,-v.y);
     if(v.dx||v.dy){ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();}
-    drawArena(t,b,game.phase,game);
     seen.length=0;
     for(const e of game.enemies)if(visible(e.x,e.y,e.type==='elite'?145:87))seen.push(e);
     seen.sort((a,b)=>a.y-b.y);
     const lite=seen.length>275;
+    // A separate full-screen layer costs more than a few dozen stamps.
+    const pass=seen.length>=128&&batch?.prepare()?batch:null;
+    drawArena(t,b,game.phase,game,pass);
     groundEffects(game,t);fissures(game);
     layer(window.SerpentBattleFX?.ground,game);
     if(game.trial)layer(window.SerpentTrialArt?.ground,game);
     if(game.spells)layer(window.SerpentSpellArt?.ground,game);
     for(const e of game.enemies)if(e.attack)drawWarning(e);
-    for(const e of seen)if(e.type!=='elite')enemy(e,t,lite);
+    if(!pass?.draw(t,lite))for(const e of seen)if(e.type!=='elite')enemy(e,t,lite);
     for(const e of seen)if(e.type==='elite'){
       if(e.giant){ctx.save();ctx.translate(e.x,e.y);ctx.scale(1.48,1.48);ctx.translate(-e.x,-e.y);}
       enemy(e,t,lite);

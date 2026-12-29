@@ -32,7 +32,7 @@ function save(){
  try{localStorage.setItem(key,JSON.stringify(data));persistent=true;}catch{persistent=false;}
 }
 read();
-window.addEventListener('storage',e=>{if(e.key===key)read();});
+window.addEventListener('storage',e=>{if(e.key===key||!e.key){read();sync();}});
 const record=j=>data.records[j]||blank();
 const totals=()=>{
  const rr=Object.values(data.records);
@@ -158,7 +158,6 @@ function show({clock,glyph,icon,openModal,closeModal,pace,start,preferred}){
        onCancel:()=>draw(true),onAccept:arr=>{drafts[current]=arr.slice();draw(true);}});
    };
    $('#trial-play').onclick=()=>{
-     trialPace=chosenPace;data.last=current;save();
      start({mode:m.id,chapter:j,spells:ids.slice(),pace:chosenPace});
    };
    if(detail&&(narrow()||focusChapter))$('[data-chapter][aria-pressed="true"]').focus({preventScroll:true});
@@ -172,6 +171,7 @@ function setup(g){
  document.body.classList.toggle('trial-run',!!s);
  $('.map-box span').textContent=s?lands[g.biome]:'余烬圣所';
  if(!s)return;
+ trialPace=g.pace;data.last=slot(s.id,s.index);drafts[data.last]=g.spells?.ids.slice()||[];save();
  $('#stage-label').textContent=m.name+' · '+nums[s.index];
  $('.run-status p').textContent=s.chapter.name+' · '+g.tempo.name;
  el.style.cssText=css(modes.indexOf(m));
