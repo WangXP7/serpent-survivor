@@ -5,7 +5,15 @@
   const all=selector=>[...document.querySelectorAll(selector)];
   const canvas=$('#game'), modal=$('#modal'), overlay=$('#overlay');
   const prefs=audio.preferences;
-  const book=SerpentLoadout,spells=SerpentSpells;
+  const book=SerpentLoadout,spells=SerpentSpells,atlas=SerpentAtlas;
+  function trialList(preferred){
+    if(!loaded||view!=='title')return;
+    atlas.show({clock,glyph,icon,openModal,closeModal,pace,start,preferred});
+  }
+  function returnTrials(advance=false){
+    const preference=advance?atlas.current():SerpentTrials.modes.findIndex(m=>m.id===game.trial.id)*3+game.trial.index;
+    title();trialList(preference);
+  }
   const allUpgrades=[...upgrades,...spells.upgrades];
   let chosen=book.read(),lastRun=null;
   function buildButton(){
@@ -49,6 +57,7 @@
   let bannerRect=null;
   try{best=clamp(parseInt(localStorage.getItem('serpent-best'),10)||0,0,600);}catch{}
   function records(){
+    atlas.sync();
     $('#best-time').textContent=clock(best);
     $('#title-record').innerHTML=best?glyph('victory')+' 最佳生存 '+clock(best):'';
   }
@@ -105,7 +114,7 @@
     saveBest();
     game=new Game();
     resetInput();returnView=null;
-    document.body.dataset.screen='ready';
+    document.body.dataset.screen='ready';atlas.setup(game);
     closeModal('title');audio.change('menu');
     $('#banner').classList.remove('show');
     records();
@@ -131,6 +140,7 @@
     art.resize(game);game.start(lastRun);SerpentBattleFX.reset(game);SerpentLight.reset(game);
     $('#stage-label').textContent='余烬圣所 · '+game.tempo.name;
     $('.run-status p').textContent=game.tempo.spawn?'留意地面的孢子裂痕':'在菌潮中生存十分钟';
+    atlas.setup(game);
     closeModal('battle');returnView=null;
     art.reset();skillbar();buildList();records();fixLayout();refresh();events();art.draw(game,true);
     prev=performance.now();
@@ -192,7 +202,7 @@
     const c=canvas.getBoundingClientRect();
     bannerRect=null;
     fades.length=0;
-    for(const selector of ['.vitals','.arena-head','.kills','.bottom','.map-box','footer','.tools']){
+    for(const selector of ['.vitals','.arena-head','.kills','.bottom','.map-box','#trial-hud','footer','.tools']){
       const el=$(selector);el.classList.remove('avoid');
       const r=el.getBoundingClientRect();
       if(r.width&&r.left<c.right)fades.push({el,x:r.x-c.x,y:r.y-c.y,w:r.width,h:r.height});
@@ -254,7 +264,7 @@
       el.el.classList.toggle('trigger-ready',ready);
       el.cast.setAttribute('aria-label',s.name+(cooldown?'，冷却 '+cooldown+' 秒':waiting?'，充能 '+waiting:'，已就绪'));
     }
-    minimap(p);
+    atlas.refresh(game,setText);minimap(p);
   }
 
   function upgrade(){
@@ -281,12 +291,12 @@
   }
   function results(win){
     const t=Math.floor(game.time),isBest=t>best;
-    saveBest();audio.change(win?'won':'dead',game.time);audio.play(win?'win':'dead');
+    atlas.victory(game,win);saveBest();audio.change(win?'won':'dead',game.time);audio.play(win?'win':'dead');
     openModal('results',`
       <div class="postcard ${win?'finish':'defeat'}" aria-hidden="true"></div>
       <div class="summary"><div class="subtitle">${win?'THE SERPENT ENDURES':'A NEW CYCLE'}</div>
       <h2 id="dialog-title">${win?'余烬不灭':'鳞落，意志未熄'}</h2>
-      <p>${win?'黑潮退去，圣所等到了黎明。':'下一局，试试把菌怪扫入毒池，再施放诅咒。'}</p>
+      ${game.trial?atlas.summary(game,win):'<p>'+(win?'黑潮退去，圣所等到了黎明。':'下一局，试试把菌怪扫入毒池，再施放诅咒。')+'</p>'}
       <div class="result-stats">
         <div><strong>${clock(t)}</strong><span>生存时间</span></div>
         <div><strong>${format(game.stats.kills)}</strong><span>击败菌怪</span></div>
@@ -294,9 +304,13 @@
         <div><strong>${game.p.level}</strong><span>蜕变等级</span></div>
       </div>
       <p class="record">${isBest?'刷新纪录':'最佳生存'} ${clock(best)} · 击败精英 ${game.stats.elites} · 伤害 ${format(game.stats.damage)}</p>
-      <div class="modal-actions"><button class="primary" id="restart">再次进入圣所</button>
-      <button class="secondary" id="home">返回主界面</button></div></div>`);
+      <div class="modal-actions">
+      ${game.trial?'<button class="'+(win?'primary':'secondary')+'" id="next">'+(win&&atlas.totals().won<36?'下一章':'选择试炼')+'</button>':''}
+      <button class="${win&&game.trial?'secondary':'primary'}" id="restart" ${win&&game.trial?'':'data-first'}>${game.trial?'重试本章':'再次进入圣所'}</button>
+      ${game.trial?'':'<button class="secondary" id="home">返回主界面</button>'}</div>
+      ${game.trial?'<button class="plain" id="home">返回主界面</button>':''}</div>`);
     modal.classList.add('results');
+    if(game.trial)$('#next').onclick=()=>returnTrials(win);
     $('#restart').onclick=()=>start(lastRun);$('#home').onclick=title;
   }
   function resume(){
@@ -309,15 +323,17 @@
     if(view!=='battle'||game.state!=='playing')return;
     game.state='paused';audio.change('pause',game.time);
     openModal('pause',`
-      <div class="subtitle">THE ASHEN SANCTUM</div>${glyph('sigil').replace('glyph','glyph emblem pause')}
+      <div class="subtitle">THE ASHEN SANCTUM</div>${game.trial?'':glyph('sigil').replace('glyph','glyph emblem pause')}
       <h2 id="dialog-title">战斗暂停</h2>
       <p>${game.tempo.name} · ${phases[game.phase]} · 已生存 ${clock(game.time)}</p>
-      <div class="divider"></div>
+      ${game.trial?atlas.info(game):'<div class="divider"></div>'}
       <div class="modal-actions"><button id="resume" class="primary">继续战斗</button>
       <button id="again" class="secondary">重新开始</button></div>
       <div class="mini-actions"><button class="plain" id="pausehelp">${icon('book')}图鉴</button>
       <button class="plain" id="pauseaudio">${icon('music')}设置</button>
+      ${game.trial?'<button class="plain" id="leave-trial">更换试炼</button>':''}
       <button class="plain" id="home">返回主界面</button></div>`);
+    if(game.trial)$('#leave-trial').onclick=()=>returnTrials();
     $('#resume').onclick=resume;$('#again').onclick=()=>start(lastRun);
     $('#pausehelp').onclick=guide;$('#pauseaudio').onclick=preferences;$('#home').onclick=title;
   }
@@ -478,10 +494,10 @@
     if(e.altKey||e.metaKey||e.ctrlKey||e.isComposing)return;
     const k=e.key.toLowerCase();
     if(k==='tab'&&!overlay.classList.contains('hidden')){
-      const buttons=all('#modal button:not(:disabled),#modal input,#modal [tabindex="0"]');
+      const buttons=all('#modal button:not(:disabled),#modal input,#modal [tabindex="0"]').filter(el=>el.getClientRects().length&&!el.closest('[inert]'));
       const a=buttons[0],b=buttons.at(-1);
-      if(e.shiftKey&&document.activeElement===a){e.preventDefault();b.focus();}
-      else if(!e.shiftKey&&document.activeElement===b){e.preventDefault();a.focus();}
+      if(e.shiftKey&&(document.activeElement===a||!buttons.includes(document.activeElement))){e.preventDefault();b.focus();}
+      else if(!e.shiftKey&&(document.activeElement===b||!buttons.includes(document.activeElement))){e.preventDefault();a.focus();}
       return;
     }
     if(e.repeat){
@@ -600,7 +616,7 @@
         requestAnimationFrame(warm);
       });
       $('#banner').classList.remove('show');
-      loaded=true;begin.textContent='进入圣所';begin.onclick=()=>start();begin.disabled=false;$('#loadout').disabled=false;
+      loaded=true;begin.textContent='进入圣所';begin.onclick=()=>start();begin.disabled=false;$('#loadout').disabled=false;$('#trials').disabled=false;
       for(const item of all('[data-paint]'))item.disabled=false;
     } catch(err){
       document.body.classList.remove('primed');
@@ -610,6 +626,6 @@
     }
   }
   window.serpentDemo={snapshot:()=>({...game.snapshot(),panel:view,render:art.snapshot(),audio:audio.snapshot()})};
-  buildButton();$('#loadout').onclick=customize;
+  buildButton();$('#loadout').onclick=customize;$('#trials').onclick=()=>trialList();
   soundIcon();records();fixLayout();load();requestAnimationFrame(loop);
 })();
