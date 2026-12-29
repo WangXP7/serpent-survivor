@@ -10,10 +10,12 @@ const sonic=Object.freeze({duration:1.35,length:650,halfWidth:43});
 // Keep optional modules outside the simulation factory for browser and Node use.
 const spells=()=>typeof module==='object'?require('./spells.js'):globalThis.SerpentSpells;
 const trials=()=>typeof module==='object'?require('./trials.js'):globalThis.SerpentTrials;
+const eclipse=()=>typeof module==='object'?require('./eclipse.js'):globalThis.SerpentEclipse;
 const tempos=Object.freeze({
  classic:{name:'经典',initial:36,speed:185,opening:420,haste:1,magnet:142,interval:1,elite:120,period:120,ranged:25,regen:1.8,delay:5,spawn:0},
  rush:{name:'疾战',initial:52,speed:232,opening:202,haste:.9,magnet:188,interval:.73,elite:45,period:90,ranged:10,regen:2.1,delay:7,spawn:10},
- storm:{name:'狂潮',initial:64,speed:250,opening:182,haste:.85,magnet:198,interval:.60,elite:30,period:75,ranged:6,regen:2.3,delay:7.5,spawn:13}
+ storm:{name:'狂潮',initial:64,speed:250,opening:182,haste:.85,magnet:198,interval:.60,elite:30,period:75,ranged:6,regen:2.3,delay:7.5,spawn:13},
+ eclipse:{name:'蚀月',initial:64,speed:250,opening:182,haste:.85,magnet:198,interval:.60,elite:30,period:75,ranged:6,regen:2.3,delay:7.5,spawn:13}
 });
 const upgrades=[
  ['fang','淬刃','尾击伤害 +30%，所有基础伤害 +8%。',g=>{g.p.tailDamage*=1.3;g.p.power*=1.08;}],
@@ -46,6 +48,7 @@ class Game{
   this.p={x:W/2,y:H/2,angle:-Math.PI/2,hp:120,maxHp:120,energy:30,level:1,xp:0,nextXp:22,speed:185,invuln:0,power:1,tailDamage:24,reach:146,arc:Math.PI*1.2,strikes:1,haste:1,bottles:1,poolRadius:100,duration:5,poisonDuration:2.5,poisonDamage:21,maxStacks:1,slow:.36,curseRadius:270,curseDuration:5,vulnerability:.25,cursePoison:.7,blastDamage:34,blastRadius:82,pushPoison:0,knock:260,legionDamage:190,energyCost:100,killEnergy:1.2,energyRegen:1.8,magnet:142,xpBonus:1,armor:1};
   this.skills=[{id:'tail',name:'尾击',key:'自动',icon:'tail',base:1.05,cd:.15,auto:true},{id:'poison',name:'毒瓶',key:'1',icon:'poison',base:5.6,cd:1,auto:true},{id:'curse',name:'诅咒',key:'2',icon:'curse',base:8,cd:2.5,auto:true},{id:'legion',name:'蛇人召集',key:'空格',icon:'legion',base:18,cd:0,auto:true}];
  }
+ get pressure(){return this.pace==='eclipse';}
  start(options={}){
   if(this.state!=='ready')this.reset();
   this.state='playing';
@@ -64,6 +67,7 @@ class Game{
   this.pace=Object.hasOwn(tempos,pace)?pace:'classic';
   const q=this.tempo=tempos[this.pace];
   this.nextElite=q.elite;
+  if(this.pressure)this.ledger.eclipse=eclipse().create();
   Object.assign(this.p,{speed:q.speed,haste:q.haste,magnet:q.magnet,energyRegen:q.regen});
   if(q.spawn){
    this.p.nextXp=24;this.lastLevel=4.25-q.delay;
@@ -114,9 +118,9 @@ class Game{
   }
   const elite=type==='elite',hp=(26+t*.18)*(1+Math.max(0,t-325)*.002)*(elite?9:type==='ranged'?1.25:1);const e={id:this.nextId++,x,y,hp,maxHp:hp,type,r:elite?34:19,speed:(37+Math.min(65,t*.11))*(elite?.76:type==='ranged'?.8:1),damage:(7+t*.018)*(elite?2.2:1),vx:0,vy:0,poison:0,stacks:0,stackClock:0,curse:0,comboCd:0,pushed:0,shootCd:2+this.random()*3,attack:null,flash:0,walk:this.random()*TAU};
   if(this.tempo.spawn){
-   const hard=this.pace==='storm',early=1-Math.min(1,t/380);
+   const hard=this.pace==='storm'||this.pressure,early=1-Math.min(1,t/380);
    e.speed*=hard?1.23+early*.63:1.08+early*.60;
-   if(hard){e.hp*=1.13;e.damage*=1.08;}else if(t<125&&type==='melee')e.hp*=.9+.10*t/125;
+   if(hard){e.hp*=this.pressure?1.24:1.13;e.damage*=this.pressure?1.21:1.08;}else if(t<125&&type==='melee')e.hp*=.9+.10*t/125;
    e.maxHp=e.hp;
   }
   this.enemies.push(e);return e;
@@ -187,7 +191,7 @@ class Game{
   if(this.tempo.spawn)this.breaches(dt);
   this.spawnClock-=dt;const encounter=this.encounter();if(this.spawnClock<=0){this.spawnClock+=encounter.interval;for(let i=0;i<encounter.batch&&this.enemies.length<encounter.cap;i++)this.spawn();}
   if(this.time>=this.nextElite&&this.nextElite<540){
-   const count=this.time<120?(this.pace==='storm'?3:2):3+Math.floor(this.time/120);
+   const count=this.time<120?(this.pace==='storm'||this.pressure?3:2):3+Math.floor(this.time/120);
    const direction=this.tempo.spawn?this.random()*TAU:0;
    for(let i=0;i<count;i++){
     if(!this.tempo.spawn){this.spawn('elite');continue;}
@@ -223,6 +227,7 @@ class Game{
    if(this.state==='dead')return;
   }
   for(const w of this.waves){w.t+=dt;w.x=w.start+w.t*Math.max(1050,(w.end-w.start)/1.9);for(const e of this.enemies)if(e.hp>0&&!w.hit.has(e.id)&&Math.abs(e.x-w.x)<115&&e.y+e.r>=w.top&&e.y-e.r<=w.bottom){w.hit.add(e.id);this.damage(e,p.legionDamage*p.power,'legion');e.vx=620;}w.dead=w.x>w.end;}this.waves=this.waves.filter(w=>!w.dead);
+  if(this.pressure){eclipse().update(this);if(this.state!=='playing')return;}
   if(this.trial){trials().after(this,dt);if(this.state!=='playing')return;}
   this.enemies=this.enemies.filter(e=>e.hp>0);
   // Merge old distant crystals to keep late-run rendering and collection bounded.
@@ -235,7 +240,7 @@ class Game{
   journal.stages[step]=this.stats.kills;
   if(this.time>=600&&this.state==='playing'){this.state='won';this.emit('end',{win:true});}else this.levelUp();
  }
- snapshot(){return {pace:this.pace,ledger:JSON.parse(JSON.stringify(this.ledger)),trial:this.trial?{id:this.trial.id,chapter:this.trial.index,biome:this.biome,...trials().status(this)}:null,spells:this.spells?{ids:this.spells.ids.slice(),awakened:this.spells.ids.filter(id=>spells().awakened(this,id)),stats:JSON.parse(JSON.stringify(this.spells.stats))}:null,state:this.state,time:+this.time.toFixed(2),hp:+this.p.hp.toFixed(2),energy:+this.p.energy.toFixed(2),level:this.p.level,x:this.p.x,y:this.p.y,map:{width:W,height:H},camera:this.bounds(),encounter:this.encounter(),visibleEnemies:this.visibleEnemies(),enemies:this.enemies.length,crystals:this.crystals.length,pools:this.pools.length,stats:{...this.stats},skills:this.skills.map(s=>({id:s.id,cd:s.cd,auto:s.auto})),build:{...this.build}};}
+ snapshot(){return {pace:this.pace,pressure:this.pressure,ledger:JSON.parse(JSON.stringify(this.ledger)),trial:this.trial?{id:this.trial.id,chapter:this.trial.index,biome:this.biome,...trials().status(this)}:null,spells:this.spells?{ids:this.spells.ids.slice(),awakened:this.spells.ids.filter(id=>spells().awakened(this,id)),stats:JSON.parse(JSON.stringify(this.spells.stats))}:null,state:this.state,time:+this.time.toFixed(2),hp:+this.p.hp.toFixed(2),energy:+this.p.energy.toFixed(2),level:this.p.level,x:this.p.x,y:this.p.y,map:{width:W,height:H},camera:this.bounds(),encounter:this.encounter(),visibleEnemies:this.visibleEnemies(),enemies:this.enemies.length,crystals:this.crystals.length,pools:this.pools.length,stats:{...this.stats},skills:this.skills.map(s=>({id:s.id,cd:s.cd,auto:s.auto})),build:{...this.build}};}
 }
 return {Game,upgrades,tempos,W,H,VIEW_W,VIEW_H,clamp,dist,sonic};
 });

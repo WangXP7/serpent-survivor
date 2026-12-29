@@ -170,7 +170,93 @@ function insignia(kind,tint){
   }
   miniatures.set(key,a);return a;
 }
-function drawNode(c,n,t,v,guide){
+// Keep props below danger lanes. Every interactable retains the charge ring,
+// targeting marks and silhouette of its objective, even in the lighter mode.
+function reliquary(c,n,t,w,y,art,detail){
+  const {prop,atmosphere}=art,kind=n.kind;
+  if(!prop)return false;
+  if(kind==='crag'){
+    const r=w*.49;
+    glow(c,{x:0,y:y+7},w*.62,'#248cfb',.62);
+    prop(2,0,y,w,w);
+    if(detail){
+      const f=.5+.5*cos(t*2.3+n.x);
+      c.save();c.translate(-w*.008,y-r*.61);c.scale(.62+f,.62+f);c.globalAlpha*=.43+.53*f;
+      shape(c,'M0 -15 2 -2 14 0 2 2 0 15 -2 2 -14 0 -2 -2Z','#f0ffff');c.restore();
+    }
+  }else if(kind==='fall'){
+    const high=unit(1-n.charge),spin=t*1.55+n.x;
+    glow(c,{x:0,y:6},w*(.57+.48*n.charge),'#ff9325',.71);
+    if(detail&&high>0){
+      c.save();c.translate(0,y);
+      c.scale(w/97,w/97);c.globalAlpha*=high;
+      shape(c,'M-35 -1Q-15 -45 -21 -85L-8 -51Q3 -75 7 -119Q28 -80 19 -43L31 -59Q24 -32 35 0Z','#ff782e77');
+      shape(c,'M-26 1Q-15 -21 -14 -59L-7 -35Q5 -53 6 -79Q14 -51 11 -27L20 -37 27 4Z','#ffce639d');
+      for(let i=0;i<5;i++){
+        const f=fract(i*.2+t*1.8);
+        circle(c,28*sin(i*4+f*2),-24-89*f,3.1*(1-f),ivory);
+      }
+      c.restore();
+    }
+    c.save();c.translate(0,y);c.rotate(spin);prop(5,0,0,w,w);c.restore();
+    glow(c,{x:-w*.1,y:y+w*.09},w*.43,'#ffb42a',.44);
+  }else if(kind==='torch'||kind==='core'){
+    const k=kind==='core'?1.03:min(.79,n.r/72),size=w*k;
+    const bottom=y+w*.12;
+    if(kind==='core'){
+      rays(c,12,t*.09,i=>{
+        arc(c,0,0,n.r*.69,gold+'8c',3,.058,.47);
+        if(i%2===0){
+          shape(c,'M123 0 139 -7 153 0 139 7Z','#6a231a',gold,2);
+          circle(c,139,0,2.8,ivory);
+        }
+      });
+    }
+    prop(0,0,bottom,size,size);
+    if(!n.dim){
+      const f=sin(t*6.3+n.x),flame=size*(kind==='core'?.99:.91);
+      glow(c,{x:0,y:bottom-size*.26},size,'#f77318',.44+f*.05);
+      atmosphere(8+Math.floor((t*14+n.x)%8),f*1.9,bottom-size*.47,flame*.81,flame*(.92+.05*f),.98);
+    }
+  }else if(kind==='spark'){
+    const x=sin(t*2.27)*2.2;
+    atmosphere(8+Math.floor(t*14)%8,x,y-w*.075,w*.88,w,1);
+    c.save();c.translate(0,y+w*.19);c.scale(w/96,w/96);
+    shape(c,'M-33 -8Q0 12 33 -8L22 7 0 17 -22 7Z','#855030',dim,4.4);
+    shape(c,'M-33 -8Q0 12 33 -8L22 7 0 17 -22 7Z','#855030',gold,2);
+    shape(c,'M-7 7 0 -1 7 7 0 17Z',ivory,gold,1.8);c.restore();
+  }else if(kind==='shrine'){
+    prop(0,0,y+w*.14,w*.8,w*.8);
+    const bowl=y-w*.065;
+    glow(c,{x:0,y:bowl},w*.56,'#16dfda',.79);
+    c.save();c.translate(0,bowl);c.scale(1,.29);
+    circle(c,0,0,w*.248,'#0f5f82',aqua,4.6);
+    arc(c,0,0,w*.17,ivory,3,t*1.97,t*1.97+3.4);c.restore();
+    prop(1,0,bowl-w*.17+sin(t*2.6)*3,w*.5,w*.5);
+  }else if(kind==='tower'){
+    const size=w*(n.r>100?.94:.78);
+    prop(3,0,y,size,size);
+    const pt={x:0,y:y-size*.19};
+    if(!n.dim){
+      glow(c,pt,size*.38,n.color,.77);
+      if(detail)raysAt(c,pt,3,t*.7,()=>arc(c,0,0,size*.26,n.color+'de',1.8,0,1.08));
+    }
+  }else if(kind==='flag'){
+    prop(4,0,y,w*.93,w*.93);
+    glow(c,{x:0,y:y-w*.21},w*.53,n.color,.65);
+    c.save();c.translate(0,y-w*.14);c.scale(w/150,w/150);
+    shape(c,'M-17 -14 0 -33 17 -14 14 8 0 24 -14 8Z',dim,gold,3);
+    shape(c,'M-10 -12 0 -24 10 -12 9 5 0 16 -9 5Z',n.color,ivory,1.6);
+    shape(c,'M0 -24 10 -12 9 5 0 16Z','#0f416181');c.restore();
+  }else if(kind==='star'){
+    prop(1,0,y,w*.72,w*.72);
+    if(detail)raysAt(c,{x:0,y},4,t*1.02,()=>{
+      shape(c,'M28 0 36 -3 43 0 36 3Z',ivory,ice,1.2);
+    });
+  }else return false;
+  return true;
+}
+function drawNode(c,n,t,v,guide,art,detail){
   if(n.hidden||!visible(v,n,n.r+130))return;
   const x=n.x,y=n.y,r=n.r,color=n.color;
   c.save();c.translate(x,y);
@@ -225,21 +311,28 @@ function drawNode(c,n,t,v,guide){
       c.save();c.scale(1,.37);circle(c,0,23,w*.37,'#020814a4');c.restore();
       if(shift)line(c,color+'96',2.4,0,y0,0,0);
       glow(c,{x:0,y:y0},w*.66,color,.49);
-      c.drawImage(insignia(n.kind,color),-w*.5,y0-w*.5,w,w);
+      const painted=art&&reliquary(c,n,t,w,y0,art,detail);
+      if(!painted)c.drawImage(insignia(n.kind,color),-w*.5,y0-w*.5,w,w);
       if(n.kind==='gate'){
         const angle=t*1.97*(n.flip||1);
         c.save();c.translate(0,y0);c.scale(.78,1);
         rays(c,3,angle,()=>arc(c,0,0,w*.209,ivory+'af',2.6,.2,1.38));
         rays(c,3,-angle,()=>arc(c,0,0,w*.159,color,1.5,0,1.6));c.restore();
       }
-      if(n.kind==='torch'||n.kind==='core'||n.kind==='spark'){
-        glow(c,{x:0,y:y0-size*.18},53+7*sin(t*8),gold,.73);
-        for(let k=0;k<4;k++){
+      if((n.kind==='torch'||n.kind==='core'||n.kind==='spark')&&!n.dim){
+        if(!painted)glow(c,{x:0,y:y0-size*.18},53+7*sin(t*8),gold,.73);
+        if(detail)for(let k=0;k<4;k++){
           const f=fract(k*.256+t*.81);
           circle(c,17*sin(k+f*6),y0-size*.14-f*65,3.1*(1-f),ivory);
         }
       }
-      if(n.kind==='fall')arc(c,0,0,r+(1-n.charge)*128,gold,3.5,0,TAU);
+      if(n.kind==='fall'&&!n.dim){
+        arc(c,0,0,r+(1-n.charge)*128,gold,3.5,0,TAU);
+        rays(c,4,PI/4,()=>{
+          c.save();c.translate(r*.79,0);
+          shape(c,'M10 -9 -5 0 10 9 6 0Z',gold,dim,1.8);c.restore();
+        });
+      }
       if(n.kind==='crag'){
         // A gold sight and inlaid cross distinguish breakable ore from scenery.
         rays(c,4,0,()=>{
@@ -368,7 +461,7 @@ function drawGrid(c,s,v,t){
   }
   c.restore();
 }
-function drawTracks(c,s,v,t){
+function drawTracks(c,s,v,t,art){
   if(s.trail)for(const n of s.trail)if(visible(v,n)){
     const opacity=unit(1-(t-n.born)/n.life);
     glow(c,n,n.r*1.48,'#ff832e',opacity*.88);
@@ -380,8 +473,11 @@ function drawTracks(c,s,v,t){
     c.save();c.translate(n.x,n.y);c.rotate(n.dir);
     c.globalAlpha*=unit(n.expiry-t);
     circle(c,0,0,53,'#6da8ee26','#80bdcd70',2.2);
-    shape(c,'M-27 -9 -28 -43 -6 -16 3 -48 16 -9 31 -18 24 26 4 34 -19 22Z','#65c2e9a1',ice,2.3);
-    shape(c,'M4 34 -28 -43 -7 -16 3 -48 11 5 31 -18 24 26 6 3Z','#e9ffff9c');
+    if(art?.prop)art.prop(2,0,-4,89,89,.88);
+    else{
+      shape(c,'M-27 -9 -28 -43 -6 -16 3 -48 16 -9 31 -18 24 26 4 34 -19 22Z','#65c2e9a1',ice,2.3);
+      shape(c,'M4 34 -28 -43 -7 -16 3 -48 11 5 31 -18 24 26 6 3Z','#e9ffff9c');
+    }
     c.restore();
   }
   if(s.trace&&s.trace.length>2){
@@ -395,14 +491,59 @@ function drawTracks(c,s,v,t){
     c.fillStyle=aqua+'35';c.fill();
   }
 }
-function ground(c,g,v,opts){
+const facets=['#7bcffc','#ff6da5','#ff8a39'];
+const royalty=(q,s)=>clamp(q.regalia??s.index,0,2)|0;
+// Flatten the ornamental motif against the floor. The circular, full-height
+// telegraph above the combatants is reserved for an actual incoming stomp.
+function seal(c,q,s,t,detail){
+  const i=royalty(q,s),ink=facets[i],a=t*.29+q.id*.541;
+  c.save();c.translate(q.x,q.y+48);c.scale(1,.52);
+  const center={x:0,y:0};
+  glow(c,center,237,ink,.68);
+  circle(c,0,0,152,'#05091780',dim,4);
+  circle(c,0,0,152,null,ink+'a6',2);
+  rays(c,6,-a,()=>{
+    arc(c,0,0,132,gold+'ce',2.4,.05,.99);
+    if(i===0){
+      shape(c,'M122 0 150 -9 177 0 150 9Z','#0e4e94',ink,2);
+      shape(c,'M124 0 150 -9 177 0 152 -2Z',ivory);
+    }else if(i===1){
+      shape(c,'M124 0Q141 -24 170 0Q141 24 124 0Z','#a8294c',ink,2);
+      shape(c,'M133 0Q147 -9 164 0Q147 9 133 0Z',ivory);
+    }else{
+      shape(c,'M123 0 160 -28 149 -10 182 0 142 8Z','#b8351a',ink,2);
+      shape(c,'M133 0 153 -4 172 0 150 2Z',gold);
+    }
+    if(detail)arc(c,0,0,144,ink+'b0',4,.23,.79);
+  });
+  c.restore();
+  if(!detail)return;
+  // Falling ice, drifting petals and sparks use the same three palettes
+  // as the crowns, with a short lifetime to keep the silhouette clear.
+  for(let k=0;k<10;k++){
+    const age=fract(k*.713+.43*t),side=k%2?1:-1;
+    const x=q.x+side*(121+44*cos(k*4.33+age*2)+24*age);
+    const y=q.y+(i===0?age:1-age)*194-131+21*sin(k+age);
+    const alpha=sin(age*PI);
+    glow(c,{x,y},17,ink,alpha*.62);
+    c.save();c.translate(x,y);c.rotate(i===1?t*3+k:.3*sin(k+age));
+    c.globalAlpha=alpha*.93;
+    shape(c,i===0?'M0 -7 3 0 0 8 -3 0Z':i===1?'M0 -7Q9 0 0 6Q-6 0 0 -7Z':'M1 -8 3 3 -2 6Z',ink,ivory,1);
+    c.restore();
+  }
+}
+function ground(c,g,v,opts,art){
   const s=g.trial;if(!s)return;
   const t=opts?.reduced?0:g.time;
+  const detail=!opts?.reduced&&opts?.quality!=='lite'&&g.enemies.length<340;
   c.save();c.lineJoin='round';c.lineCap='round';
   if(s.grid)drawGrid(c,s,v,g.time);
-  drawTracks(c,s,v,g.time);
+  drawTracks(c,s,v,g.time,art);
+  if(s.brood)for(const q of s.brood){
+    if(q.giant&&q.hp>0&&visible(v,q,247))seal(c,q,s,t,detail);
+  }
   for(const l of s.links)drawLink(c,l,t);
-  for(const n of s.nodes)drawNode(c,n,t,v,s.guide===n);
+  for(const n of s.nodes)drawNode(c,n,t,v,s.guide===n,art,detail);
   for(const z of s.risks)drawRisk(c,z,g.time,v,false);
   c.restore();
 }
@@ -458,6 +599,30 @@ function mark(c,p,dy,sx,color,type,t){
   }
   c.restore();
 }
+// Twin crowns can overlap other actors. A narrow luminous strand connects
+// their shoulders while they share health, and disappears with the bond.
+function bond(c,a,b,t){
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+  if(d<8)return;
+  const pad=min(d*.36,122),span=d-2*pad;
+  c.save();c.translate(a.x,a.y-24);c.rotate(Math.atan2(dy,dx));c.translate(pad,0);
+  const bend=min(40,span*.21)*(dx>0?-1:1);
+  c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(span*.5,2*bend,span,0);
+  c.lineWidth=8;c.strokeStyle='#610f49ae';c.stroke();
+  c.lineWidth=4;c.strokeStyle='#ff608ebe';c.stroke();
+  c.lineWidth=1.65;c.strokeStyle='#ffe7ae';c.stroke();
+  for(const u of [-1,1]){
+    const k=.5+.5*u*fract(t*.71),x=span*k,y=bend*4*k*(1-k);
+    glow(c,{x,y},22,rose,.85);circle(c,x,y,3.3,ivory);
+  }
+  if(span>40){
+    c.translate(span*.5,bend);
+    shape(c,'M-14 0 0 -10 14 0 0 10Z','#831941',dim,5);
+    shape(c,'M-14 0 0 -10 14 0 0 10Z','#a51649',gold,2.2);
+    shape(c,'M-7 0 0 -5 7 0 0 5Z',ivory);
+  }
+  c.restore();
+}
 function companions(c,g,v,t,tools){
   const s=g.trial,e=s.echo,p=g.p;
   if(e&&visible(v,e,135)){
@@ -499,14 +664,40 @@ function companions(c,g,v,t,tools){
     circle(c,target.x,target.y,59,null,red+'84',4);
     arc(c,target.x,target.y,59,ivory,3,-PI/2,-PI/2+TAU*unit((s.until-g.time)/(s.chain?9.6:19)));
   }
+  if(s.brood?.length===2&&s.index===1&&s.brood[0].hp>0&&s.brood[1].hp>0){
+    bond(c,s.brood[0],s.brood[1],t);
+  }
   if(s.brood)for(const q of s.brood){
     if(q.hp<=0||!visible(v,q,224))continue;
-    const big=q.giant,ink=q.trialArmor?ice:rose;
-    mark(c,q,big?-210:-101,big?1.29:.85,ink,q.trialArmor?'guard':'queen',t);
+    const big=q.giant,ink=big?facets[royalty(q,s)]:rose;
+    mark(c,q,big?-232:-101,big?1.21:.85,ink,q.trialArmor?'guard':'queen',t);
     if(q.trialArmor){
-      raysAt(c,q,6,t*.21,()=>arc(c,0,0,132,ice+'cc',4.5,0,.72));
+      raysAt(c,q,6,t*.21,()=>arc(c,0,0,146,ice+'cc',4.5,0,.72));
     }
-    if(big&&g.enemies.length<340)raysAt(c,q,4,-t*.31,()=>arc(c,0,0,128,ink+'94',2,0,.62));
+    if(big&&q.poison>0){
+      c.save();c.translate(q.x,q.y+75);c.scale(1,.39);
+      rays(c,3,t*1.3,()=>arc(c,0,0,113,'#ceff73',4,0,1.62));c.restore();
+    }
+  }
+  // A large queen may stand directly over the armour-piercing objective.
+  // Redraw only its small tip and four corners, before any danger outlines.
+  if(s.spear?.ready&&!s.spear.hidden&&visible(v,s.spear,120)){
+    const n=s.spear;
+    const covered=s.brood.some(q=>q.hp>0&&abs(n.x-q.x)<178&&abs(n.y-q.y)<165)
+      ||g.enemies.length>145;
+    if(covered){
+      c.save();c.translate(n.x,n.y);
+      rays(c,4,PI*.25,()=>{
+        c.save();c.translate(n.r,0);
+        shape(c,'M0 -13 -6 0 0 13 6 0Z',gold,dim,2);c.restore();
+      });
+      glow(c,{x:0,y:0},61,gold,.49);
+      c.translate(0,3*sin(t*3.3));
+      shape(c,'M0 -40 17 1 5 -4 4 21 0 32 -4 21 -5 -4 -17 1Z','#da8926',dim,6);
+      shape(c,'M0 -40 17 1 5 -4 4 21 0 32 -4 21 -5 -4 -17 1Z','#da8926',gold,2.7);
+      shape(c,'M0 -40 0 24 -4 18 -5 -4 -17 1Z',ivory);
+      c.restore();
+    }
   }
   const dense=g.enemies.length>353;
   let total=0;
@@ -563,7 +754,7 @@ function guidance(c,g,v,t){
     const radius=n.r*v.s,markY=sy-max(31,min(radius,63))-13;
     const u=clamp(sx,44,v.w-44);
     const goalColor=n.kind==='crag'?gold:color;
-    if(distToMe>76&&markY>lo&&!(abs(sx-x0)<40&&abs(markY-y0)<63)){
+    if(n.kind!=='fall'&&n.kind!=='crag'&&n.kind!=='spear'&&distToMe>76&&markY>lo&&!(abs(sx-x0)<40&&abs(markY-y0)<63)){
       c.save();
       c.translate(n.x,v.y+(markY-v.dy)/v.s);
       c.scale(1/v.s,1/v.s);c.translate(0,2.7*sin(t*3.3));

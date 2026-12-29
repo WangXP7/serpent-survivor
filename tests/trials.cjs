@@ -10,6 +10,8 @@ const {Game,W,H,tempos,upgrades}=require('../engine.js');
 const {modes,status}=require('../trials.js');
 const {list:arts,upgrades:artUpgrades}=require('../spells.js');
 const builds=require('../trial-builds.js');
+const eclipse=require('../eclipse.js');
+const ignoreSigns=!!process.env.TRIAL_IGNORE_SIGNS;
 const artIds=new Set(arts.map(a=>a.id));
 const core=['tail','poison','curse','legion'];
 function registry(){
@@ -134,6 +136,16 @@ function motion(g){
       const before=radius(p,z),after=Math.hypot(fx-z.x,fy-z.y);
       if(after<z.r+47)score-=(z.r+47-after)*.26+Math.max(0,before-after)*.27;
     }
+    // Evaluate only the displayed strike, never the next one. Try the point
+    // reached with the current heading when the warning timer runs out.
+    const z=g.ledger.eclipse?.active;
+    if(z&&!z.spent&&!ignoreSigns){
+      const step=Math.min(.79,z.due-t)*p.speed;
+      const sample={x:Math.min(W-90,Math.max(90,p.x+x*step)),y:Math.min(H-90,Math.max(90,p.y+y*step))};
+      if(eclipse.contains(z,sample))score-=58;
+      if(eclipse.contains(z,{x:sample.x+15,y:sample.y+15})||eclipse.contains(z,{x:sample.x-15,y:sample.y-15}))score-=7;
+      if(z.kind===1&&radius(p,z)<z.haven-16&&!eclipse.contains(z,sample)&&j<0)score+=6;
+    }
     if(score>best){best=score;v={x,y};}
   }
   return v;
@@ -181,7 +193,7 @@ function full(mode,chapter,seed,spells,pace,idle){
   assert.equal(stars,q.achieved?1:0);
   const pass=won&&q.achieved;
   console.log(mode,chapter+1,g.state,Math.round(g.time),q.value,earned??'-','k'+g.stats.kills,'lv'+g.p.level,'hp'+Math.ceil(g.p.hp),'h'+maxHint,
-    'min%'+Math.round(minHP*100),'hits'+g.stats.hits,'early'+(hits90??g.stats.hits),'up'+(firstUpgrade??'-'),spells.join(',')||'core');
+    'min%'+Math.round(minHP*100),'hits'+g.stats.hits,'early'+(hits90??g.stats.hits),'up'+(firstUpgrade??'-'),spells.join(',')||'core',g.pressure?'avoided '+g.ledger.eclipse.escapes+'/'+g.ledger.eclipse.count:'');
   return {id:mode,chapter,pass,achieved:q.achieved,won};
 }
 function marathon(){
@@ -253,7 +265,7 @@ function checks(){
       assert(c.evolution.length<=36);
       biomes.set(c.biome,(biomes.get(c.biome)||0)+1);
       chapterNames.add(c.name);
-      for(const pace of ['classic','rush','storm']){
+      for(const pace of ['classic','rush','storm','eclipse']){
         const g=new Game(616),ids=builds[m.id][i].ids;
         g.start({mode:m.id,chapter:i,pace,spells:ids});
         checkLoadout(g,ids);
@@ -279,7 +291,7 @@ function checks(){
   assert.equal(chapterNames.size,36);
   assert.deepEqual([...biomes.values()],[6,6,6,6,6,6]);
   const invalid=new Game(52);invalid.start({mode:'classic'});assert.equal(status(invalid),null);
-  console.log('PASS 36 章 × 3 节奏，六种环境，分幕机制、暂停、重置和独立胜利');
+  console.log('PASS 36 章 × 4 节奏，六种环境，分幕机制、暂停、重置和独立胜利');
   {
     const [g,s]=get('beacon',0);g.p.hp=61;
     to(g,s.fire);const e=enemy(g,s.fire,58);

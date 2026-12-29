@@ -6,7 +6,7 @@
  const version='serpent-log-v1';
  const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
  const ids=new Set(arts.map(u=>u.id)), artNames=Object.fromEntries(arts.map(u=>[u.id,u.name]));
- const labels={tail:'尾击',poison:'毒瓶',blast:'腐毒共鸣',legion:'蛇人召集',trial:'试炼机关',other:'其他伤害',...artNames};
+ const labels={tail:'尾击',poison:'毒瓶',blast:'腐毒共鸣',legion:'蛇人召集',trial:'试炼机关',eclipse:'蚀月陷阵',other:'其他伤害',...artNames};
  const colors=['#71e4cf','#e6b570','#d490fd','#a4d37d','#9ab4ff','#e78470','#8bdfed','#f5be93','#c3ccb5'];
  const whitelisted=(n,cap=1e10)=>typeof n==='number'&&Number.isFinite(n)?Math.max(0,Math.min(cap,n)):0;
  const num=(n,max)=>Math.floor(whitelisted(n,max));
@@ -27,7 +27,7 @@
      stages:Array.isArray(r.stages)?r.stages.slice(0,20).map(v=>num(v)):[],level:num(r.level,999),
      peak:num(r.peak),loss:num(r.loss),max:num(r.max),heal:num(r.heal),blocks:num(r.blocks),curses:num(r.curses),
      firstKill:whitelisted(r.firstKill,600),firstLevel:whitelisted(r.firstLevel,600),total:whitelisted(r.total),
-     pressure:r.pressure===true};
+     pressure:r.pace==='eclipse',escapes:num(r.escapes),caught:num(r.caught),streak:num(r.streak)};
  };
  let rows=[],storage=true,summary={matches:0,wins:0,kills:0,elapsed:0,elites:0};
  function read(){
@@ -47,7 +47,7 @@
      awakened:g.spells?.ids.filter(id=>SerpentSpells.awakened(g,id)),
      damage:l.bySource,total:s.damage,kills:s.kills,elites:s.elites,combos:s.combos,hits:s.hits,peak:l.peak,
      stages:l.stages,loss:l.loss,max:p.maxHp,heal:g.spells?.stats?.siphon?.healed,blocks:g.spells?.stats?.ward?.blocks,
-     firstKill:l.firstKill,firstLevel:l.firstLevel,curses:s.curse,pressure:g.pressure});
+     firstKill:l.firstKill,firstLevel:l.firstLevel,curses:s.curse,pressure:g.pressure,escapes:l.eclipse?.escapes,caught:l.eclipse?.caught,streak:l.eclipse?.best});
    if(!record)return;
    rows.unshift(record);if(rows.length>24)rows.length=24;
    summary.matches++;summary.wins+=Number(win);summary.elapsed+=Math.floor(g.time);summary.kills+=s.kills;summary.elites+=s.elites;
@@ -71,7 +71,7 @@
       <nav class="log-nav" aria-label="最近对局">
         ${rows.map((r,i)=>`<button class="log-link" data-log="${i}" ${i===0?'data-first':''}>
          <span><strong class="${r.win?'gold':''}">${result(r)}</strong> ${timestamp(r.date)}　${clock(r.time)}</span>
-         <b>${name(r)}</b></button>`).join('')}
+         <b>${r.pressure?'☾ ':''}${name(r)}</b></button>`).join('')}
       </nav>
       <div class="log-view" tabindex="0"></div>
      </div>`:`<div class="log-empty">${glyph('victory')}<h3>第一场战斗等你落笔</h3>
@@ -89,7 +89,7 @@
      const stages=Array.from({length:20},(_,i)=>Math.max(0,(r.stages[i]||0)-(r.stages[i-1]||0)));
      const highest=Math.max(1,...stages),c=modeOf(r)?.chapters[r.chapter];
      const fields=[['击败',format(r.kills)],['精英',r.elites],['联动爆炸',r.combos],['受击',r.hits],['总伤害',format(r.total)]];
-     t.innerHTML=`<div class="log-title"><h3>${name(r)}</h3><span>${Serpent.tempos[r.pace].name}${r.pressure?' · 蚀月':''}　LV.${r.level}</span></div>
+     t.innerHTML=`<div class="log-title"><h3>${name(r)}</h3><span>${Serpent.tempos[r.pace].name}${r.pressure?' · 高难':''}　LV.${r.level}</span></div>
        ${c?`<p class="log-objective">${result(r)}　${c.label} ${r.points}/${c.target}${c.unit}　·　${c.goal}</p>`:''}
        <div class="log-cells">${fields.map(([label,value])=>`<span>${label}<b>${value}</b></span>`).join('')}</div>
        <div class="log-section"><h4>伤害来源</h4><small>实际扣血占比　·　最后一击</small></div>
@@ -97,12 +97,13 @@
         ${breakdown.map(([id,row],i)=>{
           const ratio=Math.min(1,row.damage/Math.max(r.total,.00001));
           return `<div class="log-source" style="--shade:${colors[i%colors.length]}">
-            <span>${glyph(id==='trial'||id==='other'?'sigil':id,id==='blast')}${labels[id]}</span>
+            <span>${glyph(id==='trial'||id==='other'||id==='eclipse'?'sigil':id,id==='blast')}${labels[id]}</span>
             <i title="${Math.round(row.damage).toLocaleString('zh-CN')} 点伤害"><em style="width:${ratio*100}%"></em></i>
             <b>${ratio<.001?'＜0.1':(ratio*100).toFixed(1)}%</b><b>${format(row.kills)}</b></div>`;
         }).join('')||'<p>本局尚未造成伤害</p>'}
        </div>
        <p class="log-support">施咒 ${r.curses} 次　·　损失生命 ${r.loss}${r.heal?'　·　血契恢复 '+r.heal:''}${r.blocks?'　·　格挡 '+r.blocks+' 次':''}</p>
+       ${r.pressure?'<p class="eclipse-tally">躲避 '+r.escapes+' 次　·　踏入红区 '+r.caught+' 次　·　最长连避 '+r.streak+' 次</p>':''}
        <div class="log-section"><h4>每 30 秒击败</h4><small>最高 ${Math.max(...stages)}　·　敌群峰值 ${r.peak}</small></div>
        <div class="log-chart" aria-label="各段击败数">
          ${stages.map((n,i)=>`<div title="${clock(i*30)} 至 ${clock(i*30+30)}　${n} 只" aria-label="第${i+1}段 ${n}只"><i style="height:${n/highest*100}%"></i></div>`).join('')}

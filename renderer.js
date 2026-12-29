@@ -56,9 +56,27 @@
   const paintedArt={ruins:'temple-hd',brood:'brood-hd',sentinel:'hero-hd',brazier:'relic-hd',arts:'arts'};
   function prop(slot,x,y,w,h,opacity=1){
     if(!currentTheme||!cache.brazier)return;
-    ctx.globalAlpha=opacity;
+    const alpha=ctx.globalAlpha;
+    ctx.globalAlpha=alpha*opacity;
     ctx.drawImage(cache.brazier,288*(slot%3),288*Math.floor(slot/3),288,288,x-w*.5,y-h*.5,w,h);
-    ctx.globalAlpha=1;
+    ctx.globalAlpha=alpha;
+  }
+  // Only the brood trial needs this sheet. Start during its opening grace
+  // period, without holding up the game or changing the other art sets.
+  let queenLoading=false,queenRetry=0;
+  async function requestQueens(){
+    if(!currentTheme||cache.empress||queenLoading||performance.now()<queenRetry)return;
+    queenLoading=true;
+    try{
+      const art=new Image();
+      art.src='assets/paint/empress.webp';
+      await art.decode();
+      if(art.naturalWidth!==352*12||art.naturalHeight!==352*3)throw new Error('empress');
+      cache.empress=art;state.dirty=true;
+    }catch{
+      // The regular animated elite remains visible even when offline.
+      queenRetry=performance.now()+30000;
+    }finally{queenLoading=false;}
   }
   function source(name,painted){
     return painted&&paintedArt[name] ? 'assets/paint/'+paintedArt[name]+'.webp' : 'assets/art/'+name+'.svg';
@@ -462,28 +480,42 @@
       return {prepare,feet,draw,invalidate(){cell=0;}};
     }catch{return null;}
   }
-  function enemy(e,t,lite,queue){
+  function enemy(e,t,lite,queue,chapter=0){
     const mark=queue?queue.stamp:stamp;
     const boss=e.type==='elite',width=(boss?193:103)*(currentTheme?1.07:1),height=(boss?228:122)*(currentTheme?1.03:1);
     const bar=boss?126:62,walk=currentTheme?Math.floor(e.walk*2.05)%12:Math.floor(e.walk*1.32)%8;
-    const sprite=e.flash>0&&!e.poison&&!options.reduced?1:e.poison>0?2:0;
+    const royal=boss&&e.giant&&currentTheme;
+    const sprite=royal?0:e.flash>0&&!e.poison&&!options.reduced?1:e.poison>0?2:0;
     if(boss){
-      atmosphere(3,e.x,e.y,208,208,.63,options.reduced?0:t*.52);
-      stamp('elite',e.x,e.y+43,180,96,.82);
+      if(!royal){
+        atmosphere(3,e.x,e.y,208,208,.63,options.reduced?0:t*.52);
+        stamp('elite',e.x,e.y+43,180,96,.82);
+      }else stamp('shade',e.x,e.y+52,240,128,.9);
     }
     if(e.curse>0)mark('ring',e.x,e.y+e.r*.83,boss?146:80,boss?71:33,.95);
     if(queue)queue.sprite(e,width,height,walk,sprite);
-    else{
+    else if(royal&&cache.empress){
+      // The painted 352 px frames are square. Keep the crown's height
+      // consistent with the old elite and the feet anchored to the shadow.
+      const row=Serpent.clamp(e.regalia??chapter,0,2)|0;
+      const x=e.x-114,y=e.y-130;
+      ctx.drawImage(cache.empress,352*walk,352*row,352,352,x,y,228,228);
+      if(e.flash>0&&!options.reduced){
+        ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=Math.min(.44,e.flash*4.4);
+        ctx.drawImage(cache.empress,352*walk,352*row,352,352,x,y,228,228);
+        ctx.restore();
+      }
+    }else{
       const scaled=!boss&&view.s*view.dpr<=1.08,cell=scaled?132:264;
       ctx.drawImage((scaled?compact:skinned)[sprite],walk*cell,rows[e.type]*cell,cell,cell,e.x-width*.5,e.y-height*.57,width,height);
     }
-    if(e.flash>0&&sprite===1&&!lite&&!options.reduced)mark('strike',e.x-9,e.y-4,width*.65,width*.65,Math.min(.82,e.flash*7),e.walk);
+    if(e.flash>0&&(sprite===1||royal)&&!lite&&!options.reduced)mark('strike',e.x-9,e.y-4,width*.65,width*.65,Math.min(.82,e.flash*7),e.walk);
     if(e.attack)mark('alert',e.x,e.y-79,34,34,.96);
     if(e.hp<e.maxHp||boss){
       const len=boss?93:42, ratio=Serpent.clamp(e.hp/e.maxHp,0,1);
       if(boss||queue){
         mark('hp',e.x,e.y-bar,len+4,boss?74:50);
-        if(boss)atmosphere(4,e.x,e.y-bar-17,40,34,1);
+        if(boss&&!e.giant)atmosphere(4,e.x,e.y-bar-17,40,34,1);
         mark(e.poison>0?'green':boss?'gold':e.curse>0?'purple':'red',e.x-len*(1-ratio)/2,e.y-bar,len*ratio,boss?73:48);
       }else{
         const column=e.poison>0?92:e.curse>0?184:0;
@@ -598,7 +630,8 @@
     ctx.save();ctx.translate(v.dx+ax,v.dy+ay);ctx.scale(v.s,v.s);ctx.translate(-v.x,-v.y);
     if(v.dx||v.dy){ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();}
     seen.length=0;
-    for(const e of game.enemies)if(visible(e.x,e.y,e.type==='elite'?145:87))seen.push(e);
+    if(currentTheme&&!cache.empress&&game.trial?.id==='mother')requestQueens();
+    for(const e of game.enemies)if(visible(e.x,e.y,e.giant?239:e.type==='elite'?145:87))seen.push(e);
     seen.sort((a,b)=>a.y-b.y);
     const lite=seen.length>275;
     // A separate full-screen layer costs more than a few dozen stamps.
@@ -606,13 +639,15 @@
     drawArena(t,b,game.phase,game,pass);
     groundEffects(game,t);fissures(game);
     layer(window.SerpentBattleFX?.ground,game);
-    if(game.trial)layer(window.SerpentTrialArt?.ground,game);
+    if(game.trial)layer(window.SerpentTrialArt?.ground,game,currentTheme?{prop,atmosphere}:null);
     if(game.spells)layer(window.SerpentSpellArt?.ground,game);
+    if(game.pressure)layer(window.SerpentEclipse?.ground,game);
     for(const e of game.enemies)if(e.attack)drawWarning(e);
     if(!pass?.draw(t,lite))for(const e of seen)if(e.type!=='elite')enemy(e,t,lite);
     for(const e of seen)if(e.type==='elite'){
       if(e.giant){ctx.save();ctx.translate(e.x,e.y);ctx.scale(1.48,1.48);ctx.translate(-e.x,-e.y);}
-      enemy(e,t,lite);
+      if(e.giant&&!cache.empress&&game.trial?.id!=='mother')requestQueens();
+      enemy(e,t,lite,null,game.trial?.index);
       if(e.giant)ctx.restore();
     }
     missiles(game,t);
@@ -625,6 +660,7 @@
     layer(window.SerpentBattleFX?.front,game);
     if(game.spells)layer(window.SerpentSpellArt?.front,game);
     if(game.trial)layer(window.SerpentTrialArt?.front,game,{hero,enemy,stamp,prop:currentTheme?prop:null});
+    if(game.pressure)layer(window.SerpentEclipse?.front,game);
     for(const e of game.enemies)if(e.attack)warningEdge(e.attack,p,seen.length>155);
     // Foreground layer protects the player's silhouette in dense waves.
     const frames=currentTheme?12:8;

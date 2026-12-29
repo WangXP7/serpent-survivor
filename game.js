@@ -212,7 +212,7 @@
   function selectPace(id){
     pace=id;
     for(const el of all('[data-pace]'))el.setAttribute('aria-pressed',String(el.dataset.pace===pace));
-    $('#pace-tip').textContent={classic:'原版节奏 · 2 分钟迎战首波精英',rush:'加速移动 · 45 秒迎战首波精英',storm:'密集强敌 · 30 秒迎战首波精英'}[pace];
+    $('#pace-tip').textContent={classic:'原版节奏 · 2 分钟迎战首波精英',rush:'加速移动 · 45 秒迎战首波精英',storm:'密集强敌 · 30 秒迎战首波精英',eclipse:'高难度 · 躲避红区，诱敌入阵'}[pace];
     try{localStorage.setItem('serpent-pace',pace);}catch{}
   }
   for(const el of all('[data-pace]'))el.onclick=()=>{selectPace(el.dataset.pace);audio.startMixer();audio.play('select');};
@@ -236,7 +236,7 @@
     audio.reset(game.biome,game.time);
     SerpentBattleFX.reset(game);SerpentLight.reset(game);
     $('#stage-label').textContent='余烬圣所 · '+game.tempo.name;
-    $('.run-status p').textContent=game.tempo.spawn?'留意地面的孢子裂痕':'在菌潮中生存十分钟';
+    $('.run-status p').textContent=game.pressure?'避开红区，引敌入阵':game.tempo.spawn?'留意地面的孢子裂痕':'在菌潮中生存十分钟';
     atlas.setup(game);
     closeModal('battle');returnView=null;
     art.reset();skillbar();buildList();records();fixLayout();refresh();events();art.draw(game,true);
@@ -344,9 +344,13 @@
     setText('#combo-count',format(stats.combos));
     setText('#damage-count',format(stats.damage));
     setText('#crystal-count',format(stats.crystals));
-    setText('#phase',phases[game.phase]);
+    const moon=game.ledger.eclipse,z=moon?.active,alert=z&&!z.spent;
+    const entering=alert&&SerpentEclipse.contains(z,p);
+    $('.arena-head').classList.toggle('moon-danger',!!entering);
+    $('.arena-head').classList.toggle('moon-shelter',!!alert&&!entering);
+    setText('#phase',alert?(entering?'避险 ':'安全 ')+Math.max(.1,z.due-game.time).toFixed(1)+' 秒':moon?'蚀月 · '+phases[game.phase].split(' · ')[1]:phases[game.phase]);
     const n=Math.max(0,Math.ceil(game.nextElite-game.time));
-    setText('#next-wave',t>=540?'黑潮剩余 '+clock(600-t):game.nextElite>=600?'黑潮将至 '+clock(540-t):'精英敌潮 '+clock(n));
+    setText('#next-wave',alert?SerpentEclipse.hint(z):z?.spent&&!z.caught&&moon.streak?'连避 '+moon.streak+' 次 · 回能 9':t>=540?'黑潮剩余 '+clock(600-t):game.nextElite>=600?'黑潮将至 '+clock(540-t):'精英敌潮 '+clock(n));
     $('.vitals').classList.toggle('low',p.hp/p.maxHp<.28);
     $('.vitals').classList.toggle('charged',p.energy>=p.energyCost);
     for(const [id,value,max] of [['hp',p.hp,p.maxHp],['energy',p.energy,100],['xp',p.xp,p.nextXp]]){
@@ -405,7 +409,8 @@
         <div><strong>${game.stats.combos}</strong><span>联动爆炸</span></div>
         <div><strong>${game.p.level}</strong><span>蜕变等级</span></div>
       </div>
-      <button id="report" class="record" title="查看本局的伤害来源和强化搭配">${isBest?'刷新纪录':'最佳生存'} ${clock(best)} · 击败精英 ${game.stats.elites} · 伤害 ${format(game.stats.damage)}　<b>战报 ›</b></button>
+      ${game.pressure?'<p class="moon-results">蚀月 · 躲避 '+game.ledger.eclipse.escapes+' 次 · 最长连避 '+game.ledger.eclipse.best+' 次</p>':''}
+      <button id="report" class="record" title="查看本局的伤害来源和强化搭配"><span>${isBest?'刷新纪录':'最佳生存'} ${clock(best)}</span><span>击败精英 ${game.stats.elites}</span><span>伤害 ${format(game.stats.damage)}</span><b>战报 ›</b></button>
       <div class="modal-actions">
       ${game.trial?'<button class="'+(win?'primary':'secondary')+'" id="next">'+(win&&atlas.totals().won<36?'下一章':'选择试炼')+'</button>':''}
       <button class="${win&&game.trial?'secondary':'primary'}" id="restart" ${win&&game.trial?'':'data-first'}>${game.trial?'重试本章':'再次进入圣所'}</button>
@@ -480,12 +485,14 @@
           <h4>${u.name}${book.names[u.icon]?'<em>'+book.names[u.icon].name+'</em>':''}</h4><p>${u.description}</p><small>本局 ${game.build[u.id]||0} / ${u.max} 层</small>
          </article>`).join('')}</div>
        <h3 id="brood">菌怪图鉴</h3>
-       <p class="tempo-guide">经典使用原版节奏。疾战和狂潮会加快移动、缩短冷却，并提前迎来精英。地面浮现环形裂痕时，菌怪即将钻出。每局都在第 9 分钟迎来黑潮，守到第 10 分钟获胜。</p>
+       <p class="tempo-guide">经典使用原版节奏。疾战、狂潮和蚀月会加快移动、缩短冷却，并提前迎来精英。地面浮现环形裂痕时，菌怪即将钻出。每局都在第 9 分钟迎来黑潮，守到第 10 分钟获胜。</p>
+       <p class="tempo-guide"><strong>蚀月 · 高难度</strong>　在标题或选章界面切换战斗节奏即可挑战。陷阵在倒计时归零时结算一次，十字阵斜着走，斜叉阵横走或竖走。环阵可进入青色内圈或跑出外圈，三道裂隙要站在两条红带之间。脚下的圆环变青表示已离开蚀月危险区，仍须躲避怪物。每躲过一次恢复 9 点能量，引入阵中的菌怪也会受伤，诅咒可进一步放大伤害。</p>
        <div class="bestiary">${[
          ['赤伞爬行者','近战型。向你包围靠拢，接触造成伤害。留出转身空间，用尾击推开它们。'],
          ['紫喉鸣菌','远程型。粉紫预警带一旦出现，方向就会锁定。蓄力 1.35 秒后发射音波，横移脱离。'],
-         ['金冠菌王','精英型。经典每 2 分钟来袭。疾战从 45 秒起每 90 秒一波，狂潮从 30 秒起每 75 秒一波。击败一只恢复 14 点生命，掉落大型结晶。']
+         ['金冠菌王','精英型。经典每 2 分钟来袭。疾战从 45 秒起每 90 秒一波，狂潮与蚀月从 30 秒起每 75 秒一波。击败一只恢复 14 点生命，掉落大型结晶。']
        ].map(([name,desc])=>`<article class="help-entry"><h4><span class="beast"></span>${name}</h4><p>${desc}</p></article>`).join('')}</div>
+       <p class="tempo-guide"><strong>巢母之战</strong>　冰冕巢母有重甲，踏上金矛击破。绯月双冠能互相治疗，优先压低双方生命。熔心巢母阵亡后还会裂殖，清除全部幼体才算击破一窝。</p>
      </div>
      <div class="help-footer"><span>基础数值 · 点击技能旁的模式按钮切换自动与手动</span>
        <button class="secondary" id="close-help">${returnView==='title'?'返回主界面':returnView==='pause'?'返回暂停菜单':'返回战斗'}</button></div>`);
@@ -698,6 +705,13 @@
   $('.synergy-icons').innerHTML=glyph('poison')+' + '+glyph('curse')+' → '+glyph('blast',true);
   $('.fumes').innerHTML=Array.from({length:47},(_,i)=>'<i style="left:'+(i*67%103-6)+'%;--size:'+(3+i%6)+'px;--span:'+(9+i%12)+'s;--delay:-'+(i*6.19%16)+'s"></i>').join('');
   const observer=new ResizeObserver(fixLayout);observer.observe(canvas);
+  const noticeLayout=new ResizeObserver(()=>{
+    const f=fades.find(f=>f.el.id==='trial-hud');
+    if(!f)return;
+    const t=f.el.getBoundingClientRect(),v=canvas.getBoundingClientRect();
+    Object.assign(f,{x:t.left-v.left,y:t.top-v.top,w:t.width,h:t.height});
+  });
+  noticeLayout.observe($('#trial-hud'));
   window.addEventListener('resize',fixLayout);
   function loop(now){
     const dt=prev?clamp((now-prev)/1000,0,.2):0;prev=now;

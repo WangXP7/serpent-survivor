@@ -1443,7 +1443,7 @@ function queen(g,s,where,form=0){
   const e=g.spawn(form===0?'elite':'melee',bounded(where,102));
   e.queen=true;e.form=form;
   if(form===0){
-    e.giant=true;e.r=50;
+    e.giant=true;e.regalia=s.index;e.r=50;
     const power=1+.12*(g.spells?.ids.length||0);
     e.speed*=1.13+s.stage*.045;
     e.maxHp=e.hp=Math.round(e.maxHp*[1.76,.82,1.16][s.index]*power);

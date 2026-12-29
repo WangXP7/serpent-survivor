@@ -1,12 +1,13 @@
 {
   "name": "serpent-survivor",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
+  "devDependencies": { "playwright": "1.62.1" },
   "scripts": {
     "start": "node server.cjs",
-    "check": "node --check engine.js && node --check audio.js && node --check renderer.js && node --check game.js && node --check server.cjs && node --check loadout.js && node --check spells.js && node --check spell-art.js && node --check battle-fx.js && node --check sanctum-light.js && node --check trials.js && node --check trial-art.js && node --check trial-builds.js && node --check atlas.js && node --check ledger.js && node --check resume.js",
-    "test": "node tests/combat.cjs && node tests/assets.cjs && node tests/spells.cjs && node tests/trials.cjs && node tests/resume.cjs",
+    "check": "node --check engine.js && node --check eclipse.js && node --check audio.js && node --check renderer.js && node --check game.js && node --check server.cjs && node --check loadout.js && node --check spells.js && node --check spell-art.js && node --check battle-fx.js && node --check sanctum-light.js && node --check trials.js && node --check trial-art.js && node --check trial-builds.js && node --check atlas.js && node --check ledger.js && node --check resume.js",
+    "test": "node tests/combat.cjs && node tests/assets.cjs && node tests/spells.cjs && node tests/trials.cjs && node tests/resume.cjs && node tests/eclipse.cjs",
     "test:campaign": "node tests/trials.cjs --full",
-    "test:browser": "node tests/browser.cjs && node tests/loadout.cjs && node tests/atlas.cjs && node tests/chronicle.cjs --file"
+    "test:browser": "node tests/browser.cjs && node tests/loadout.cjs && node tests/atlas.cjs && node tests/chronicle.cjs --file && node tests/moon-ui.cjs"
   }
 }

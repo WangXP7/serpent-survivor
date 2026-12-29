@@ -12,13 +12,13 @@ const count=modes.length*3, slot=(mode,c)=>modes.findIndex(m=>m.id===mode)*3+c;
 const unpack=n=>[modes[Math.floor(n/3)],n%3];
 const badge=(n,style='')=>'<i class="trial-sigil" aria-hidden="true" style="'+css(n)+style+'"></i>';
 function css(n){return '--tx:'+(n%4)*100/3+'%;--ty:'+Math.floor(n/4)*50+'%;--sigil:'+modes[n].color+';';}
-const blank=()=>({won:false,star:false,time:0,kills:0,score:0,plays:0});
+const blank=()=>({won:false,star:false,moon:false,time:0,kills:0,score:0,plays:0});
 const clean=raw=>{
  const save={last:valid(raw?.last,count-1),records:{}};
  for(let j=0;j<count;j++){
    const r=raw?.records?.[j];
    if(!r||typeof r!=='object')continue;
-   save.records[j]={won:r.won===true,star:r.star===true&&r.won===true,time:valid(r.time,600),kills:valid(r.kills),score:valid(r.score),plays:valid(r.plays)};
+   save.records[j]={won:r.won===true,star:r.star===true&&r.won===true,moon:r.moon===true&&r.won===true,time:valid(r.time,600),kills:valid(r.kills),score:valid(r.score),plays:valid(r.plays)};
  }
  return save;
 };
@@ -49,6 +49,7 @@ function victory(g,win){
  trialPace=g.pace;
  r.won||=win;
  r.star||=win&&s.achieved;
+ r.moon||=win&&g.pressure;
  r.time=Math.max(r.time,Math.floor(g.time));r.kills=Math.max(r.kills,g.stats.kills);
  r.score=Math.max(r.score,Math.floor(s.score+1e-6));r.plays++;
  data.records[n]=r;data.last=win?next(n):n;
@@ -125,10 +126,11 @@ function show({clock,glyph,icon,openModal,closeModal,pace,start,preferred}){
     </div>
     <div class="chapter-body" tabindex="0">
       <p class="chapter-rule">${c.rule}</p>
+      <p id="moon-note" ${chosenPace==='eclipse'?'':'hidden'}>蚀月 · 高难度　离开红色陷阵，或进入青色圆心。每躲过一次恢复 9 能量。</p>
       <div class="trial-goal">★　${c.goal}</div>
       <div class="evolution">${c.evolution.split('，').map((t,i)=>`<span><b>0${(i+1)*3}:00</b>${t}</span>`).join('')}</div>
       <p class="chapter-best">走位提示　${c.tip}</p>
-      ${!persistent?'<p class="chapter-highs">本次进度仅保留在当前页面</p>':r.plays?'<p class="chapter-highs">各项最高　'+clock(r.time)+' · '+c.label+' '+r.score+c.unit+' · '+r.kills+' 击败</p>':''}
+      ${!persistent?'<p class="chapter-highs">本次进度仅保留在当前页面</p>':r.plays?'<p class="chapter-highs">各项最高　'+clock(r.time)+' · '+c.label+' '+r.score+c.unit+' · '+r.kills+' 击败'+(r.moon?' · 蚀月已通关':'')+'</p>':''}
     </div>
     <div class="chapter-foot">
       <button id="trial-arts" aria-label="更换试炼秘术" title="${ids.map(id=>book.names[id].name).join('、')||'原初四技'}">
@@ -136,7 +138,7 @@ function show({clock,glyph,icon,openModal,closeModal,pace,start,preferred}){
         <b>${suggested?'推荐 · '+rec.name:book.describe(ids)}</b>${icon('cycle')}
       </button>
       <div class="trial-launch">
-        <button id="trial-pace" title="切换节奏" aria-label="切换节奏，当前${Serpent.tempos[chosenPace].name}">${Serpent.tempos[chosenPace].name} ${icon('cycle')}</button>
+        <button id="trial-pace" class="${chosenPace==='eclipse'?'danger-pace':''}" title="切换节奏" aria-label="切换节奏，当前${Serpent.tempos[chosenPace].name}">${Serpent.tempos[chosenPace].name} ${icon('cycle')}</button>
         <button id="trial-play" class="primary">开始试炼</button>
       </div>
     </div>`;
@@ -145,9 +147,11 @@ function show({clock,glyph,icon,openModal,closeModal,pace,start,preferred}){
      audio.play('select');current=n*3+k;panel(true,true);
    });
    $('#trial-pace').onclick=()=>{
-     const order=['classic','rush','storm'];
-     chosenPace=order[(order.indexOf(chosenPace)+1)%3];
+     const order=['classic','rush','storm','eclipse'];
+     chosenPace=order[(order.indexOf(chosenPace)+1)%order.length];
      const label=Serpent.tempos[chosenPace].name;
+     $('#moon-note').hidden=chosenPace!=='eclipse';
+     $('#trial-pace').classList.toggle('danger-pace',chosenPace==='eclipse');
      $('#trial-pace').innerHTML=label+' '+icon('cycle');
      $('#trial-pace').setAttribute('aria-label','切换节奏，当前'+label);
      audio.play('select');
@@ -176,11 +180,28 @@ function setup(g){
  $('.run-status p').textContent=s.chapter.name+' · '+g.tempo.name;
  el.style.cssText=css(modes.indexOf(m));
  el.innerHTML=`${badge(modes.indexOf(m))}<div><b>${s.chapter.name}</b><span id="trial-score"></span></div>
-   <div class="trial-bar"><i></i></div><p id="trial-hint"></p>`;
+   <div class="trial-bar"><i></i></div><p id="trial-hint"></p>
+   ${s.id==='mother'?`<section class="crown-row" hidden><span>${['冰冕巢母','绯月双冠','熔心巢母'][s.index]}</span>
+   ${[0,1].map(j=>`<meter aria-label="巢母生命 ${j+1}" min="0" max="1" value="1"></meter>`).join('')}<small></small></section>`:''}`;
 }
 function refresh(g,setText){
  const s=g.trial;if(!s)return;
  const v=status(g);
+ if(s.id==='mother'){
+   const row=$('.crown-row'),giants=s.brood.filter(q=>q.giant&&q.hp>0);
+   row.hidden=!giants.length;
+   if(!row.hidden){
+     let total=0,max=0,j=0;
+     for(const bar of row.querySelectorAll('meter')){
+       const q=giants[j++];bar.hidden=!q;if(!q)continue;
+       bar.value=Math.min(1,q.hp/q.maxHp);
+       bar.title=Math.ceil(q.hp)+' / '+q.maxHp;
+       total+=q.hp;max+=q.maxHp;
+     }
+     const remaining=Math.max(0,Math.ceil((s.bondUntil||0)-g.time));
+     setText('.crown-row small',s.index===1&&giants.length===1&&remaining?'复生 '+remaining+'秒':Math.ceil(total/max*100)+'%');
+   }
+ }
  setText('#trial-score',(v.achieved?'★ ':'')+v.label+' '+v.value);
  setText('#trial-hint',v.hint||s.chapter.tip);
  $('.trial-bar i').style.transform='scaleX('+v.progress+')';

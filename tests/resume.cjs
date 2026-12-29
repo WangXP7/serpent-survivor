@@ -113,6 +113,16 @@ async function checks(){
     pair(live,copy,74);
   }
   assert.equal(used.size,12);
+  for(const index of [0,1,2]){
+    const opts={mode:'mother',chapter:index,pace:'eclipse',spells:builds.mother[index].ids};
+    const live=new Game(121);live.start(opts);
+    step(live,100);live.ledger.eclipse.count=index;live.ledger.eclipse.next=live.time;
+    step(live,18);if(live.state==='upgrade')live.choose(1);
+    const copy=await roundtrip(live,opts);
+    assert.equal(copy.ledger.eclipse.active.kind,index);
+    pair(live,copy,70);
+  }
+  console.log('PASS 蚀月三类蓄力中断，续局后命中、巢母和玩家状态逐帧一致');
   {
     // The guide pointer may move to another node or disappear completely.
     // Runtime status can legitimately differ from the catalogue's initial

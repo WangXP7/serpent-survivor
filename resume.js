@@ -228,12 +228,24 @@ function restore(record){
     validate(dict(data.ledger)&&number(data.ledger.loss)&&number(data.ledger.peak));
     for(const row of Object.values(data.ledger.bySource))validate(number(row.damage)&&integer(row.kills));
   }
+  // No top-level fields changed in 3.2. Older saves never ran an eclipse.
+  const moon=data.ledger?.eclipse;
+  if(game.pressure){
+    validate(dict(moon)&&number(moon.next)&&['count','caught','escapes','streak','best'].every(k=>integer(moon[k])&&moon[k]>=0));
+    const z=moon.active;
+    if(z!==null){
+      validate(point(z)&&[0,1,2].includes(z.kind)&&typeof z.spent==='boolean');
+      validate(['angle','sin','cos','start','due','width','reach','haven','gap'].every(k=>number(z[k])));
+      validate(z.width>0&&z.reach>z.haven&&z.haven>0&&z.gap>0&&z.start<z.due);
+    }
+  }else validate(moon===undefined);
   const entities=new Set(data.enemies);
   validate(entities.size===data.enemies.length&&new Set(data.enemies.map(e=>e.id)).size===entities.size);
   for(const e of entities){
     validate(point(e)&&integer(e.id)&&e.id>0&&e.id<data.nextId&&number(e.hp)&&number(e.speed)&&number(e.r));
     validate(number(e.vx)&&number(e.vy)&&number(e.damage)&&number(e.maxHp));
     validate(e.type==='melee'||e.type==='elite'||e.type==='ranged');
+    if(e.giant&&data.trial?.id==='mother')e.regalia=data.trial.index;
     if(e.attack)validate(point(e.attack)&&number(e.attack.t)&&number(e.attack.dx)&&number(e.attack.dy));
   }
   for(const w of data.waves)validate(w.hit instanceof Set&&number(w.t));
