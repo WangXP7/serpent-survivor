@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="96" viewBox="0 0 192 96" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="wire" x1="0.15" y1="0" x2=".75" y2=".96">
+<stop stop-color="#fff7bb"/><stop offset=".23" stop-color="#fff39f"/><stop offset=".42" stop-color="#d77420"/><stop offset=".56" stop-color="#ffeb89"/><stop offset=".79" stop-color="#ffc552"/><stop offset="1" stop-color="#c05417"/>
+</linearGradient>
+<linearGradient id="jade" x1=".14" x2=".86" y1=".07" y2=".9">
+<stop stop-color="#e2ffd6"/><stop offset=".35" stop-color="#49ffcd"/><stop offset=".53" stop-color="#00c494"/><stop offset=".76" stop-color="#008475"/><stop offset="1" stop-color="#00e3bd"/>
+</linearGradient>
+<radialGradient id="garnet" cx=".38" cy=".24" r=".77">
+<stop stop-color="#ffbb89"/><stop offset=".2" stop-color="#ff6f53"/><stop offset=".41" stop-color="#fa1a32"/><stop offset=".84" stop-color="#a20924"/><stop offset="1" stop-color="#ff3e28"/>
+</radialGradient>
+</defs>
+<!-- A -->
+<g transform="translate(48 48)">
+<path d="M0-42L40 0 0 42 -40 0Z" fill="url(#wire)" stroke="#120f19" stroke-width="7"/>
+<path d="M0-30L26 0 0 30 -26 0Z" fill="url(#jade)" stroke="#301909" stroke-width="4"/>
+<path d="M0-26L-23 0 -8-4Z" fill="#eaffdd"/>
+<path d="M0-26L22 0 7-4Z" fill="#00c493"/>
+<path d="M8 0L0 27 22 0Z" fill="#006350"/>
+<path d="M-7-3L0-17 9 0 0 13Z" fill="#78ffe4"/>
+<path d="M-24-11L0-39 15-23" fill="none" stroke="#fff3aa" stroke-width="4"/>
+</g>
+<!-- B -->
+<g transform="translate(144 48)">
+<rect x="-39" y="-39" width="78" height="78" rx="25" fill="url(#wire)" stroke="#120f19" stroke-width="7"/>
+<rect x="-27" y="-27" width="54" height="54" rx="18" fill="url(#garnet)" stroke="#4a180b" stroke-width="4"/>
+<path d="M-21-3Q-18-24 1-21L8-13 -9-9Z" fill="#ffe8bb"/>
+<path d="M-17 6Q0 26 20 6Q16 22 0 22Q-16 19-17 6" fill="#ff524a"/>
+<path d="M-33-14Q-31-34-11-33H14" fill="none" stroke="#fff6be" stroke-width="4"/>
+</g>
+</svg>
