@@ -24,11 +24,16 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund
           npm run check
           npm test
-      - name: Check out Pages branch
-        uses: actions/checkout@v4
-        with:
-          ref: gh-pages
-          path: pages
+      - name: Prepare Pages branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pages
+          cd pages
+          git init
+          git checkout -b gh-pages
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          if git fetch origin gh-pages; then git reset --hard origin/gh-pages; fi
       - name: Publish static game
         shell: bash
         run: |
