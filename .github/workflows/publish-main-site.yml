@@ -5,50 +5,44 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency:
-  group: serpent-survivor-public-site
-  cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
     steps:
-      - name: Check out main
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: main
           path: game
-      - name: Check JavaScript syntax and tests
+      - name: Check game
         working-directory: game
         run: |
           npm install --ignore-scripts --no-audit --no-fund
           npm run check
           npm test
       - name: Prepare Pages branch
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p pages
-          cd pages
-          git init
-          git checkout -b gh-pages
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          if git fetch origin gh-pages; then git reset --hard origin/gh-pages; fi
+          rm -rf pages
+          if ! git clone --depth 1 --branch gh-pages "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pages; then
+            mkdir -p pages
+            cd pages
+            git init -b gh-pages
+            git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
       - name: Publish static game
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           rsync -a --delete --exclude='.git' --exclude='.github' game/ pages/
-          cat > pages/release.json <<EOF
-          {"source":"${GITHUB_SHA}","branch":"main","updatedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)"}
-          EOF
+          printf '{"source":"%s","branch":"main","updatedAt":"%s"}\n' "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > pages/release.json
           cd pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Deploy serpent-survivor ${GITHUB_SHA::8}" || exit 0
+          git commit -m "Deploy serpent-survivor ${GITHUB_SHA:0:8}" || exit 0
           git push origin HEAD:gh-pages
-
-
-
-
