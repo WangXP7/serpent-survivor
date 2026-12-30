@@ -1,0 +1,45 @@
+name: Publish serpent-survivor to fixed public URL
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: serpent-survivor-public-site
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: game
+      - name: Check JavaScript syntax and tests
+        working-directory: game
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check
+          npm test
+      - name: Check out Pages branch
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+      - name: Publish static game
+        shell: bash
+        run: |
+          set -euo pipefail
+          rsync -a --delete --exclude='.git' --exclude='.github' game/ pages/
+          cat > pages/release.json <<EOF
+          {"source":"${GITHUB_SHA}","branch":"main","updatedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)"}
+          EOF
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Deploy serpent-survivor ${GITHUB_SHA::8}" || exit 0
+          git push origin HEAD:gh-pages
